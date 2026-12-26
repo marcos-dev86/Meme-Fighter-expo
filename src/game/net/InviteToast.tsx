@@ -3,8 +3,9 @@ import { usePathname, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useI18n } from '@/game/i18n/i18n';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { answerInvite, checkInbox, joinRoom, online, type Inbox } from './online';
+import { getAccount } from '@/game/account/accountState';
+import { AVATAR_ART } from '@/game/account/avatarArt';
+import { answerFriend, answerInvite, checkInbox, remember, joinRoom, online, type Inbox } from './online';
 
 const X = require('../../../assets/ui/btn_x.png');
 const Y = require('../../../assets/ui/btn_y.png');
@@ -15,10 +16,13 @@ export function InviteToast() {
   const path = usePathname();
   const [invite, setInvite] = useState<Inbox['invites'][number] | null>(null);
   const [declined, setDeclined] = useState(false);
+  const [request, setRequest] = useState<{ from: string; name: string; icon?: string } | null>(null);
   useEffect(() => {
     const timer = setInterval(async () => {
       const box = await checkInbox().catch(() => null);
       if (!box) return;
+      for (const friend of box.accepted ?? []) await remember(friend);
+      setRequest(box.requests?.[0] ?? null);
       setInvite(box.invites.find((i) => i.room !== online.code) ?? null);
       if (box.declined.length) {
         setDeclined(true);
@@ -27,21 +31,28 @@ export function InviteToast() {
     }, 8000);
     return () => clearInterval(timer);
   }, []);
-  if (path === '/battle' || (!invite && !declined)) return null; // não atrapalha a luta
+  if (path === '/battle' || (!invite && !declined && !request)) return null; // não atrapalha a luta
   const answer = async (accept: boolean) => {
+    if (!invite) {
+      const who = request!;
+      setRequest(null);
+      await answerFriend(who.from, accept).then(() => (accept ? remember({ code: who.from, name: who.name, icon: who.icon }) : undefined)).catch(() => {});
+      return;
+    }
     const current = invite!;
     setInvite(null);
     await answerInvite(current.from, accept).catch(() => {});
     if (!accept) return;
-    const name = (await AsyncStorage.getItem('meme_fighter_net_name').catch(() => null)) || 'Player';
+    const name = getAccount().nick || 'Player';
     joinRoom(current.room, name);
     router.push('/online');
   };
   return (
     <View pointerEvents="box-none" style={styles.wrap}>
       <View style={styles.card} testID="world-invite">
-        <Text style={styles.text}>{invite ? t('invite_world').replace('{n}', invite.name) : t('invite_declined')}</Text>
-        {invite &&
+        {!invite && request?.icon && AVATAR_ART[request.icon] ? <Image source={AVATAR_ART[request.icon]} style={styles.btn} /> : null}
+        <Text style={styles.text}>{invite ? t('invite_world').replace('{n}', invite.name) : request ? t('friend_request').replace('{n}', request.name) : t('invite_declined')}</Text>
+        {(invite || request) &&
           ([[Y, 'world-yes', true], [X, 'world-no', false]] as const).map(([src, id, accept]) => (
             <Pressable key={id} testID={id} onPress={() => answer(accept)} accessibilityRole="button" style={styles.hit}>
               <Image source={src} style={styles.btn} />

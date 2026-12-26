@@ -1,12 +1,13 @@
 'use no memo'; // lê o estado mutável de net/online
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ArtBackdrop } from '@/game/menu/ArtBackdrop';
 import { MenuButton } from '@/game/menu/MenuButton';
 import { SCREEN_SCENE } from '@/game/menu/sceneArt';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { friendCode, listFriends, sendInvite, type Friend, hostRoom, joinRoom, leave, online, requestWorld, subscribe } from '@/game/net/online';
+import { AVATAR_ART } from '@/game/account/avatarArt';
+import { setNickname, useAccount } from '@/game/account/accountState';
+import { askFriend, listFriends, registerName, sendInvite, type Friend, hostRoom, joinRoom, leave, online, requestWorld, subscribe } from '@/game/net/online';
 import { startVisit } from '@/game/net/worldSync';
 import { useI18n } from '@/game/i18n/i18n';
 
@@ -17,15 +18,22 @@ export default function OnlineScreen() {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [wait, setWait] = useState(false);
-  const [mine, setMine] = useState('');
+  const [status, setStatus] = useState('');
   const [friend, setFriend] = useState('');
   const [friends, setFriends] = useState<Friend[]>([]);
   const [sent, setSent] = useState('');
-  useEffect(() => {
-    friendCode().then(setMine);
-    AsyncStorage.getItem('meme_fighter_net_name').then((v) => v && setName(v)).catch(() => {});
-  }, []);
   useEffect(() => void listFriends().then(setFriends), [online.peers.size, online.status]);
+  // A lista muda quando um pedido é aceito em segundo plano.
+  useEffect(() => {
+    const timer = setInterval(() => listFriends().then(setFriends), 3000);
+    return () => clearInterval(timer);
+  }, []);
+  const show = (e: Error) => setStatus(['name_taken', 'bad_name', 'no_player', 'no_name'].includes(e.message) ? e.message : 'online_error');
+  const saveName = () => {
+    if (!setNickname(name)) return setStatus('bad_name');
+    registerName(name.trim(), account.avatar).then(() => setStatus('name_saved')).catch(show);
+  };
+  const addFriend = () => askFriend(friend.trim()).then(() => setStatus('friend_sent')).catch(show);
   const invite = (to: string) => sendInvite(to).then(() => setSent('invite_sent')).catch(() => setSent('online_error'));
   const visit = async () => {
     setWait(false);
@@ -36,8 +44,14 @@ export default function OnlineScreen() {
   };
   useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
   const busy = online.status === 'connecting';
-  const who = name.trim() || 'Player';
-  useEffect(() => void (name && AsyncStorage.setItem('meme_fighter_net_name', name).catch(() => {})), [name]);
+  const account = useAccount();
+  const who = name.trim() || account.nick || 'Player';
+  // O perfil do jogo (apelido e ícone) é o que fica no banco.
+  useEffect(() => {
+    if (!account.nick) return;
+    setName(account.nick);
+    registerName(account.nick, account.avatar).catch(() => {});
+  }, [account.nick, account.avatar]);
   const input = (value: string, set: (v: string) => void, hint: string, max: number) => (
     <TextInput value={value} onChangeText={set} placeholder={hint} maxLength={max} autoCorrect={false} placeholderTextColor="#999" style={styles.input} accessibilityLabel={hint} />
   );
@@ -45,8 +59,23 @@ export default function OnlineScreen() {
     <ArtBackdrop scene={SCREEN_SCENE.slots} dim onBack={() => router.back()}>
       <ScrollView contentContainerStyle={styles.box} keyboardShouldPersistTaps="handled">
         <Text style={styles.title}>{t('online_title')}</Text>
-        <Text style={styles.text}>{t('invite_mine')}: <Text testID="friend-code" selectable>{mine}</Text></Text>
-        {online.status === 'error' && <Text style={styles.error}>{t(['full', 'no_room', 'lost'].includes(online.error) ? `online_${online.error}` : 'online_error')}</Text>}
+        {input(name, setName, t('online_name'), 18)}
+        <MenuButton compact label={t('name_save')} onPress={saveName} disabled={name.trim().length < 3} />
+        {input(friend, setFriend, t('friend_name'), 18)}
+        <MenuButton compact label={t('friend_add')} onPress={addFriend} disabled={friend.trim().length < 3} />
+        {status !== '' && <Text style={styles.text} testID="friend-status">{t(status)}</Text>}
+        {friends.length > 0 && (
+          <View style={styles.friends} testID="friend-list">
+            {friends.map((f) => (
+              <View key={f.code} style={styles.friend}>
+                {f.icon && AVATAR_ART[f.icon] ? <Image source={AVATAR_ART[f.icon]} style={styles.icon} /> : null}
+                <Text style={styles.text}>{f.name}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        <Text style={styles.text}>{t('online_same_wifi')}</Text>
+        {online.status === 'error' && <Text style={styles.error}>{t(['full', 'no_room', 'lost', 'timeout'].includes(online.error) ? `online_${online.error}` : 'online_error')}</Text>}
         {online.status === 'on' ? (
           <>
             <Text style={styles.code} testID="room-code">{online.code}</Text>
@@ -56,8 +85,6 @@ export default function OnlineScreen() {
             <Text style={styles.text} testID="room-players">{[`${who}${online.isHost ? ' (host)' : ''}`, ...[...online.peers.values()].map((p) => p.name)].join(', ')}</Text>
             {online.isHost && (
               <>
-                {input(friend, setFriend, t('invite_code'), 8)}
-                <MenuButton compact label={t('invite_send')} onPress={() => invite(friend)} disabled={friend.length !== 8} />
                 {friends.map((f) => <MenuButton key={f.code} compact label={`${t('invite_send')}: ${f.name}`} onPress={() => invite(f.code)} />)}
                 {sent !== '' && <Text style={styles.text} testID="invite-status">{t(sent)}</Text>}
               </>
@@ -66,7 +93,6 @@ export default function OnlineScreen() {
           </>
         ) : (
           <>
-            {input(name, setName, t('online_name'), 18)}
             <MenuButton compact label={t('online_host')} onPress={() => hostRoom(who)} disabled={busy} />
             {input(code, setCode, t('online_code'), 6)}
             <MenuButton compact label={busy ? '...' : t('online_join')} onPress={() => joinRoom(code, who)} disabled={busy || code.length !== 6} />
@@ -77,6 +103,9 @@ export default function OnlineScreen() {
   );
 }
 const styles = StyleSheet.create({
+  friends: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8 },
+  friend: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  icon: { width: 28, height: 28 },
   box: { alignItems: 'center', gap: 8, padding: 12 },
   title: { color: '#FFD700', fontSize: 20, fontWeight: '900' },
   code: { color: '#fff', fontSize: 34, fontWeight: '900', letterSpacing: 6 },

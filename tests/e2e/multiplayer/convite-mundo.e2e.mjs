@@ -15,15 +15,22 @@ const open = async (name) => {
 };
 try {
   const host = await open('Ana');
+  const guest = await open('Beto');
+  for (const p of [host, guest]) {
+    await p.getByText('SALVAR NOME', { exact: true }).click();
+    await p.getByText('Nome salvo. Amigos já podem achar você.').waitFor({ timeout: 15000 });
+  }
+  await host.getByLabel('Nome do amigo').fill('beto');
+  await host.getByText('ADICIONAR AMIGO', { exact: true }).click();
+  await guest.getByText('Ana quer ser seu amigo!').waitFor({ timeout: 25000 });
+  await guest.getByTestId('world-yes').click();
+  await host.getByTestId('friend-list').getByText('Beto', { exact: false }).waitFor({ timeout: 25000 });
+  console.log('PASS amizade pelo nome, com pedido e aceite');
   await host.getByText('CRIAR SALA', { exact: true }).click();
   await host.getByTestId('room-code').waitFor({ timeout: 15000 });
-  const guest = await open('Beto');
-  await guest.waitForFunction(() => /[0-9A-F]{8}/.test(document.querySelector('[data-testid="friend-code"]')?.textContent ?? ''));
-  const code = await guest.getByTestId('friend-code').innerText();
   await guest.getByText('< VOLTAR', { exact: true }).last().click(); // o convite chega em qualquer tela
   const convidar = async () => {
-    await host.getByLabel('Código do amigo').fill(code);
-    await host.getByText('CONVIDAR', { exact: true }).click();
+    await host.getByText('CONVIDAR: Beto', { exact: true }).click();
     await host.getByTestId('invite-status').waitFor();
   };
   await convidar();
@@ -36,8 +43,6 @@ try {
   await guest.getByTestId('world-yes').click();
   await guest.getByText('ENTRAR NO MUNDO DO HOST', { exact: true }).waitFor({ timeout: 30000 });
   console.log('PASS aceito: entrou na sala sem digitar o código');
-  await host.getByText('CONVIDAR: Beto', { exact: true }).waitFor({ timeout: 10000 });
-  console.log('PASS amigo fica salvo para o próximo convite');
 } catch (e) {
   console.log('FAIL', e.message.slice(0, 300));
   process.exitCode = 1;

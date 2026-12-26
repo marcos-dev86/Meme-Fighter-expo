@@ -49,7 +49,7 @@ export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; 
   return (
     <>
       {[...online.peers.values()].map((p) => {
-        const pos = interpolate(p.buffer, Date.now() - 120);
+        const pos = interpolate(p.buffer, Date.now() - 70);
         if (!pos) return null;
         // Andar e virar saem do próprio movimento recebido.
         const last = seen.current.get(p.id) ?? { x: pos.x, y: pos.y, left: false, moved: 0 };
@@ -85,7 +85,7 @@ export function OnlineRoster() {
   }, []);
   if (online.status === 'off') return null;
   const names = [...online.peers.values()].map((p) => (p.host ? `${p.name} (host)` : p.name));
-  const label = online.status === 'on' ? [online.isHost ? 'host' : '', ...names].filter(Boolean).join(' · ') : t(online.status === 'error' ? 'online_error' : 'online_reconnecting');
+  const label = online.status === 'on' ? [online.isHost ? 'host' : '', ...names, online.ping && !online.isHost ? `${online.ping} ms` : ''].filter(Boolean).join(' · ') : t(online.status === 'error' ? 'online_error' : 'online_reconnecting');
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', alignItems: 'center', bottom: 4, alignSelf: 'center', maxWidth: '45%' }}>
       {online.status === 'on' && (

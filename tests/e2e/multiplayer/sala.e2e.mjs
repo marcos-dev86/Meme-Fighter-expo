@@ -1,4 +1,4 @@
-/** Dois jogadores de verdade. API local (APP_KEY=dev-key) e build com EXPO_PUBLIC_API_URL=http://localhost:8787 EXPO_PUBLIC_APP_KEY=dev-key */
+/** Dois jogadores de verdade. API local (APP_KEY=dev-key) e build com EXPO_PUBLIC_API_URL=http://localhost:8787 EXPO_PUBLIC_APP_KEY=dev-key (EXPO_PUBLIC_LAN_PREFIX se a máquina usar outra faixa) */
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { serve } from '../_support/serve.mjs';

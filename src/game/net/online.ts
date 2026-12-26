@@ -2,6 +2,7 @@
 import { sha256 } from 'js-sha256';
 import { createHost, type Pos } from './hostCore';
 import { PeerConnection } from './rtc';
+import { LAN_CONFIG, lanOnly } from './lan';
 import { applyFlags, readFlags, VISIT_SLOT, type Flags } from './worldSync';
 import { listSlots, type SaveData } from '@/game/state/saveState';
 import { getSession } from '@/game/state/session';
@@ -17,7 +18,7 @@ const API = process.env.EXPO_PUBLIC_API_URL || 'https://server-meme-fighter.verc
 const APP_KEY = process.env.EXPO_PUBLIC_APP_KEY || '';
 export type Peer = { id: string; name: string; char: string; buffer: Pos[]; host?: boolean; info?: Info };
 export type Info = { hp: number; en: number; lv: number; safe: boolean };
-export const online = { status: 'off' as 'off' | 'connecting' | 'on' | 'error', error: '', code: '', isHost: false, peers: new Map<string, Peer>(), version: 0 };
+export const online = { status: 'off' as 'off' | 'connecting' | 'on' | 'error', error: '', code: '', isHost: false, peers: new Map<string, Peer>(), version: 0, ping: 0 };
 const listeners = new Set<() => void>();
 export const subscribe = (f: () => void) => (listeners.add(f), () => void listeners.delete(f));
 const changed = () => (online.version++, listeners.forEach((f) => f()));
@@ -141,15 +142,18 @@ export function sendHit(to: string, dmg: number) {
 
 export const myId = () => id;
 export const friendCode = async () => (await identity(), sha256(`friend:${mail}`).slice(0, 8).toUpperCase());
-export type Friend = { code: string; name: string };
+export type Friend = { code: string; name: string; icon?: string };
 export const listFriends = async (): Promise<Friend[]> => JSON.parse((await AsyncStorage.getItem('meme_fighter_friends').catch(() => null)) ?? '[]');
-/** Quem já entrou na sua sala fica na lista para ser convidado de novo. */
-async function remember(friend: Friend) {
+export async function remember(friend: Friend) {
   const rest = (await listFriends()).filter((f) => f.code !== friend.code);
   await AsyncStorage.setItem('meme_fighter_friends', JSON.stringify([friend, ...rest].slice(0, 10))).catch(() => {});
 }
 export const sendInvite = (to: string) => api({ op: 'invite', code: online.code, key: hostKey, to: to.toUpperCase(), me: mail, name: me.name });
-export type Inbox = { invites: { from: string; name: string; room: string }[]; declined: { to: string }[] };
+export type Inbox = { invites: { from: string; name: string; room: string }[]; declined: { to: string }[]; requests?: { from: string; name: string }[]; accepted?: Friend[] };
+/** Nome único: é por ele que os amigos se encontram. */
+export const registerName = async (name: string, icon: string) => (await identity(), api({ op: 'register', me: mail, name, icon }));
+export const askFriend = async (name: string) => (await identity(), api({ op: 'friend', me: mail, name }));
+export const answerFriend = (from: string, accept: boolean) => api({ op: 'friend_reply', me: mail, from, accept });
 /** Nulo para quem nunca abriu o multiplayer: essa pessoa não consulta a API. */
 export async function checkInbox(): Promise<Inbox | null> {
   if (!(await AsyncStorage.getItem('meme_fighter_net_id'))) return null;
@@ -210,7 +214,7 @@ export async function hostRoom(name: string) {
       changed();
     };
     const accept = async (pid: string, offer: string) => {
-      const pc = new PeerConnection({ iceServers: room.ice });
+      const pc = new PeerConnection(LAN_CONFIG);
       conns.push(pc);
       pc.ondatachannel = ({ channel }: any) => {
         channel.onmessage = ({ data }: any) => {
@@ -222,13 +226,13 @@ export async function hostRoom(name: string) {
             if (!res.ok || m.id !== pid) return send(channel, { k: 'no', reason: res.ok ? 'denied' : res.reason });
             guests.set(pid, { pc, seen: Date.now(), name: String(m.name).slice(0, 18), char: '', x: 0, y: 0, here: false, key: String(m.secret) });
             send(channel, { k: 'welcome' });
-            if (/^[0-9A-F]{8}$/.test(m.fc)) remember({ code: m.fc, name: String(m.name).slice(0, 18) });
             toPeers = [...toPeers.filter((c) => c !== (old as any)?.safe), channel];
             (guests.get(pid) as any).safe = channel;
           }
           const g = guests.get(pid);
           if (!g || g.pc !== pc) return;
           g.seen = Date.now();
+          if (m.k === 'ping') send(channel, { k: 'pong', t: m.t });
           if (m.k === 'world?') hostWorld(pid, g.key).then((data) => reliable(channel, { k: 'world', data })).catch(() => {});
           if (m.k === 'flags' && inbox.length < 50) inbox.push(m);
           if (m.k === 'me' && data.length < 20000 && m.state && typeof m.state.coins === 'number') pending.set(pid, { secret: g.key, state: m.state, pos: m.pos ?? null });
@@ -241,9 +245,9 @@ export async function hostRoom(name: string) {
           }
         };
       };
-      await pc.setRemoteDescription(JSON.parse(offer));
+      await pc.setRemoteDescription(JSON.parse(lanOnly(offer)));
       await pc.setLocalDescription(await pc.createAnswer());
-      await api({ op: 'reply', code: room.code, key: room.key, peer: pid, answer: await gathered(pc) });
+      await api({ op: 'reply', code: room.code, key: room.key, peer: pid, answer: lanOnly(await gathered(pc)) });
     };
     duels = createDuels(
       (to, e) => {
@@ -283,7 +287,7 @@ export async function hostRoom(name: string) {
           if (Date.now() - g.seen > 8000) return drop(pid);
           send(g.fast, { k: 's', players: players.filter((p) => p.id !== pid) });
         });
-      }, 100),
+      }, 50),
     );
   } catch (e) {
     if (mine === session) leave((e as Error).message);
@@ -312,13 +316,12 @@ export async function joinRoom(code: string, name: string, again = false) {
   Object.assign(online, { status: 'connecting', code: code.toUpperCase() });
   changed();
   try {
-    const { ice } = await api({ op: 'ice' });
-    const pc = new PeerConnection({ iceServers: ice });
+    const pc = new PeerConnection(LAN_CONFIG);
     conns.push(pc);
     const safe = pc.createDataChannel('a');
     const fast = pc.createDataChannel('p', { ordered: false, maxRetransmits: 0 });
     let last = Date.now();
-    safe.onopen = () => friendCode().then((fc) => send(safe, { k: 'hello', id, secret, name, fc }));
+    safe.onopen = () => send(safe, { k: 'hello', id, secret, name });
     safe.onmessage = ({ data }: any) => {
       const m = JSON.parse(data);
       if (m.k === 'no') return leave(m.reason);
@@ -331,21 +334,24 @@ export async function joinRoom(code: string, name: string, again = false) {
       online.status = 'on';
       last = Date.now();
       changed();
-      timers.push(setInterval(() => send(fast, { k: 'p', ...me, info: me.info && { ...me.info, safe: isSafe() } }), 100));
+      timers.push(setInterval(() => send(fast, { k: 'p', ...me, info: me.info && { ...me.info, safe: isSafe() } }), 50));
     };
     fast.onmessage = ({ data }: any) => {
       last = Date.now();
-      const { players } = JSON.parse(data);
+      const msg = JSON.parse(data);
+      if (msg.k === 'pong') return void (online.ping = Date.now() - msg.t);
+      const { players } = msg;
       players.forEach((p: any) => upsert(p.id, p.name, p.char, p.x, p.y, p.here, !!p.h, p.info));
       const ids = new Set(players.map((p: any) => p.id));
       online.peers.forEach((_, pid) => !ids.has(pid) && (online.peers.delete(pid), changed()));
     };
+    timers.push(setInterval(() => send(fast, { k: 'ping', t: Date.now() }), 2000));
     await pc.setLocalDescription(await pc.createOffer());
-    await api({ op: 'join', code, peer: id, offer: await gathered(pc) });
+    await api({ op: 'join', code, peer: id, offer: lanOnly(await gathered(pc)) });
     for (let i = 0; i < 20 && mine === session; i++) {
       const { answer } = await api({ op: 'answer', code, peer: id });
       if (answer) {
-        await pc.setRemoteDescription(JSON.parse(answer));
+        await pc.setRemoteDescription(JSON.parse(lanOnly(answer)));
         timers.push(setInterval(() => {
           if (Date.now() - last <= 9000) return;
           retries = Math.max(retries, 1);
