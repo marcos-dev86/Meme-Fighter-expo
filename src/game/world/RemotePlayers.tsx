@@ -35,7 +35,7 @@ export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; 
     let beat = 0;
     const timer = setInterval(() => {
       if (online.status !== 'on') return;
-      setMyState({ ...getPos(), here: true, info: { ...getInfo(), lv: getLevel(), safe: isSafe() } });
+      setMyState({ ...getPos(), here: true, info: { ...getInfo(), lv: getLevel(), safe: isSafe(), visit: (getSession()?.slot ?? 0) < 0 } });
       tick((n) => n + 1);
       if (++beat % 40 === 0 && syncWorld(getPos()) > 0) saveGame({ ...getPos(), facing: 'down' }).catch(() => {}); // a cada 2 s
     }, 50);

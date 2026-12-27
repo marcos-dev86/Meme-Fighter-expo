@@ -17,7 +17,7 @@ const API = process.env.EXPO_PUBLIC_API_URL || 'https://server-meme-fighter.verc
 // Vai dentro do APK: barra scripts simples, mas não quem desmonta o app. Nunca commitar o valor.
 const APP_KEY = process.env.EXPO_PUBLIC_APP_KEY || '';
 export type Peer = { id: string; name: string; char: string; buffer: Pos[]; host?: boolean; info?: Info };
-export type Info = { hp: number; en: number; lv: number; safe: boolean };
+export type Info = { hp: number; en: number; lv: number; safe: boolean; visit?: boolean };
 export const online = { status: 'off' as 'off' | 'connecting' | 'on' | 'error', error: '', code: '', isHost: false, peers: new Map<string, Peer>(), version: 0, ping: 0 };
 const listeners = new Set<() => void>();
 export const subscribe = (f: () => void) => (listeners.add(f), () => void listeners.delete(f));
@@ -141,6 +141,7 @@ export function sendHit(to: string, dmg: number) {
 }
 
 export const myId = () => id;
+export const sharedWorld = () => bound?.createdAt;
 export const friendCode = async () => (await identity(), sha256(`friend:${mail}`).slice(0, 8).toUpperCase());
 export type Friend = { code: string; name: string; icon?: string };
 export const listFriends = async (): Promise<Friend[]> => JSON.parse((await AsyncStorage.getItem('meme_fighter_friends').catch(() => null)) ?? '[]');
@@ -169,6 +170,16 @@ export function duelAction(op: DuelOp, other: string = id) {
   changed();
 }
 
+/** Inimigos compartilhados: golpes vão a todos; o host manda as posições. */
+export const coop = { hits: [] as { id: number; dmg: number; by: string }[], enemies: [] as number[][], at: 0, out: [] as number[][], outAt: 0 };
+export function sendEnemyHit(eid: number, dmg: number) {
+  const msg = { k: 'ehit', eid, dmg, by: id };
+  toPeers.forEach((ch) => reliable(ch, msg));
+}
+export function sendEnemies(list: number[][]) {
+  Object.assign(coop, { out: list, outAt: Date.now() }); // vai junto das posições, no canal rápido
+}
+
 export function leave(error = '') {
   session++;
   timers.forEach((t) => clearInterval(t));
@@ -181,6 +192,8 @@ export function leave(error = '') {
   inbox = [];
   enableSafe();
   resetDuel();
+  coop.hits = [];
+  coop.at = 0;
   duels = null;
   toPeers = [];
   online.peers.clear();
@@ -232,6 +245,11 @@ export async function hostRoom(name: string) {
           const g = guests.get(pid);
           if (!g || g.pc !== pc) return;
           g.seen = Date.now();
+          if (m.k === 'ehit') {
+            const hit = { id: Number(m.eid), dmg: Number(m.dmg), by: pid };
+            coop.hits.push(hit);
+            toPeers.forEach((c) => c !== channel && reliable(c, { k: 'ehit', eid: hit.id, dmg: hit.dmg, by: pid }));
+          }
           if (m.k === 'ping') send(channel, { k: 'pong', t: m.t });
           if (m.k === 'world?') hostWorld(pid, g.key).then((data) => reliable(channel, { k: 'world', data })).catch(() => {});
           if (m.k === 'flags' && inbox.length < 50) inbox.push(m);
@@ -285,7 +303,7 @@ export async function hostRoom(name: string) {
         const players = [{ id, ...me, h: true }, ...[...guests].map(([pid, g]) => ({ id: pid, name: g.name, char: g.char, x: g.x, y: g.y, here: g.here, info: g.info }))];
         guests.forEach((g, pid) => {
           if (Date.now() - g.seen > 8000) return drop(pid);
-          send(g.fast, { k: 's', players: players.filter((p) => p.id !== pid) });
+          send(g.fast, { k: 's', players: players.filter((p) => p.id !== pid), en: Date.now() - coop.outAt < 300 ? coop.out : undefined });
         });
       }, 50),
     );
@@ -325,6 +343,7 @@ export async function joinRoom(code: string, name: string, again = false) {
     safe.onmessage = ({ data }: any) => {
       const m = JSON.parse(data);
       if (m.k === 'no') return leave(m.reason);
+      if (m.k === 'ehit') return void coop.hits.push({ id: m.eid, dmg: m.dmg, by: m.by });
       if (m.k === 'hit') return queueHit(m.dmg, !!m.duel);
       if (m.k === 'duel') return void (onDuel(m.e, id), changed());
       if (m.k === 'world') return onWorld?.(m.data ?? null);
@@ -340,7 +359,8 @@ export async function joinRoom(code: string, name: string, again = false) {
       last = Date.now();
       const msg = JSON.parse(data);
       if (msg.k === 'pong') return void (online.ping = Date.now() - msg.t);
-      const { players } = msg;
+      const { players, en } = msg;
+      if (en) Object.assign(coop, { enemies: en, at: Date.now() });
       players.forEach((p: any) => upsert(p.id, p.name, p.char, p.x, p.y, p.here, !!p.h, p.info));
       const ids = new Set(players.map((p: any) => p.id));
       online.peers.forEach((_, pid) => !ids.has(pid) && (online.peers.delete(pid), changed()));

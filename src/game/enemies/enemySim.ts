@@ -120,6 +120,84 @@ export class EnemyManager {
   private hpMult: number;
   private dmgMult: number;
 
+  // ---------- cooperativo ----------
+  /** Outros jogadores (só no host): o inimigo persegue o mais próximo. */
+  others: { x: number; y: number }[] = [];
+  /** Inimigos cuja posição vem do host (só no convidado). */
+  private puppets = new Set<number>();
+  /** Quem já bateu em cada um: a dificuldade conta só participantes. */
+  private party = new Map<number, Set<string>>();
+  self = 'me';
+  onHit: ((id: number, damage: number) => void) | null = null;
+
+  /** 1 jogador = normal; cada participante a mais: +60% de vida efetiva e +12% de dano. */
+  private partySize = (id: number) => Math.min(5, this.party.get(id)?.size ?? 1);
+  private join(id: number, who: string) {
+    const set = this.party.get(id) ?? new Set<string>();
+    this.party.set(id, set.add(who)); // só cresce durante a luta
+  }
+
+  /** Prêmios de inimigos que este jogador ajudou a derrubar e outro finalizou. */
+  remoteKills: KillInfo[] = [];
+
+  private reward(e: (typeof this.enemies)[number]): KillInfo {
+        const [lo, hi] = e.def.coins;
+        const coins = Math.max(1, Math.round(rnd(lo, hi + 1) * e.lv));
+        let itemId: string | null = null;
+        for (const d of e.def.drops) {
+          if (Math.random() < d.chance * (1 + 0.15 * (e.lv - 1))) {
+            itemId = d.id;
+            break;
+          }
+        }
+        const xp = Math.max(1, Math.round(e.def.xp * (1 + 0.5 * (e.lv - 1))));
+        const el = e.elite;
+        return {
+          type: e.type,
+          name: e.def.name,
+          coins: el ? Math.round(coins * el.coins) : coins,
+          xp: el ? Math.round(xp * el.xp) : xp,
+          itemId,
+          eliteId: el ? el.id : null,
+          firstDrop: el ? el.firstDrop : null,
+        };
+  }
+
+  /** Golpe de outro jogador: mesma vida para todos; o prêmio fica com quem der o último golpe. */
+  damageRemote(id: number, damage: number, who: string) {
+    const e = this.enemies.find((x) => x.id === id);
+    if (!e || e.mode === 'dying' || e.mode === 'dead') return;
+    this.join(id, who);
+    e.hp -= Math.max(0, Math.min(damage, 500)) / (1 + 0.6 * (this.partySize(id) - 1));
+    e.flash = 160;
+    if (e.mode === 'idle') e.mode = 'chase';
+    if (e.hp <= 0) {
+      e.mode = 'dying';
+      e.dyingT = DYING_MS;
+      if (this.party.get(id)?.has(this.self)) this.remoteKills.push(this.reward(e));
+    }
+  }
+
+  /** [id, x, y, vida 0..1, perseguindo, lado] dos inimigos ativos. */
+  snapshot(): number[][] {
+    return this.enemies
+      .filter((e) => e.slot !== -1 && (e.mode === 'idle' || e.mode === 'chase'))
+      .map((e) => [e.id, Math.round(e.x), Math.round(e.y), e.hp / e.maxHp, e.mode === 'chase' ? 1 : 0, e.faceX]);
+  }
+
+  applySnapshot(list: number[][]) {
+    const before = this.puppets;
+    this.puppets = new Set();
+    for (const [id, x, y, hp, chase, face] of list) {
+      const e = this.enemies.find((z) => z.id === id);
+      if (!e || e.mode === 'dying' || e.mode === 'dead') continue;
+      Object.assign(e, { x, y, mode: chase ? 'chase' : 'idle', faceX: face < 0 ? -1 : 1 });
+      // A vida muda pelos golpes (cada um chega uma vez); o host só define a inicial e a cura total.
+      if (!before.has(id) || hp >= 1) e.hp = Math.max(1, hp * e.maxHp);
+      this.puppets.add(id);
+    }
+  }
+
   constructor(private map: MapDef, difficulty: Difficulty, isEliteOpen: (def: EliteDef) => boolean = () => false) {
     const dp = DIFFICULTY_PARAMS[difficulty];
     this.hpMult = dp.cpuHealth;
@@ -228,9 +306,12 @@ export class EnemyManager {
     let slotsChanged = false;
 
     for (const e of this.enemies) {
-      const ddx = player.x - e.x;
-      const ddy = player.y - e.y;
+      let target = player;
+      for (const o of this.others) if (Math.hypot(o.x - e.x, o.y - e.y) < Math.hypot(target.x - e.x, target.y - e.y)) target = o;
+      const ddx = target.x - e.x;
+      const ddy = target.y - e.y;
       const dist2 = ddx * ddx + ddy * ddy;
+      if (e.mode === 'dead' || (e.mode === 'idle' && e.hp >= e.maxHp)) this.party.delete(e.id);
 
       if (e.mode === 'dead') {
         e.respawnT -= dtMs;
@@ -281,6 +362,8 @@ export class EnemyManager {
         continue;
       }
 
+      // Controlado pelo host: não anda por conta própria, mas ainda encosta no jogador local.
+      if (this.puppets.has(e.id)) e.stun = 0;
       // Knockback eats the whole step.
       if (e.stun > 0) {
         e.stun -= dtMs;
@@ -295,7 +378,7 @@ export class EnemyManager {
 
       let vx = 0;
       let vy = 0;
-      const sp = e.def.speed * e.speedMult;
+      const sp = this.puppets.has(e.id) ? 0 : e.def.speed * e.speedMult;
       if (e.mode === 'chase') {
         const nx = ddx / (dist || 1);
         const ny = ddy / (dist || 1);
@@ -353,9 +436,9 @@ export class EnemyManager {
       this.move(e, vx * dt, vy * dt);
 
       // Contact with the player.
-      if (e.cd <= 0 && Math.abs(ddx) < e.def.w / 2 + 15 && Math.abs(ddy) < e.def.h / 2 + 21) {
+      if (e.cd <= 0 && Math.abs(player.x - e.x) < e.def.w / 2 + 15 && Math.abs(player.y - e.y) < e.def.h / 2 + 21) {
         if (!(playerAirborne && !e.def.fly)) {
-          hits.push({ damage: e.damage, fromX: e.x, fromY: e.y, flying: e.def.fly, name: e.def.name });
+          hits.push({ damage: Math.round(e.damage * (1 + 0.12 * (this.partySize(e.id) - 1))), fromX: e.x, fromY: e.y, flying: e.def.fly, name: e.def.name });
           e.cd = CONTACT_COOLDOWN_MS;
           // Recoil a little so it doesn't glue itself to the player.
           const nx = -ddx / (dist || 1);
@@ -406,7 +489,9 @@ export class EnemyManager {
       }
       if (!inside) continue;
       hits++;
-      e.hp -= damage;
+      this.join(e.id, this.self);
+      this.onHit?.(e.id, damage);
+      e.hp -= damage / (1 + 0.6 * (this.partySize(e.id) - 1));
       e.flash = 160;
       if (e.mode === 'idle') e.mode = 'chase';
       const dist = Math.hypot(dx, dy) || 1;
@@ -417,26 +502,7 @@ export class EnemyManager {
       if (e.hp <= 0) {
         e.mode = 'dying';
         e.dyingT = DYING_MS;
-        const [lo, hi] = e.def.coins;
-        const coins = Math.max(1, Math.round(rnd(lo, hi + 1) * e.lv));
-        let itemId: string | null = null;
-        for (const d of e.def.drops) {
-          if (Math.random() < d.chance * (1 + 0.15 * (e.lv - 1))) {
-            itemId = d.id;
-            break;
-          }
-        }
-        const xp = Math.max(1, Math.round(e.def.xp * (1 + 0.5 * (e.lv - 1))));
-        const el = e.elite;
-        kills.push({
-          type: e.type,
-          name: e.def.name,
-          coins: el ? Math.round(coins * el.coins) : coins,
-          xp: el ? Math.round(xp * el.xp) : xp,
-          itemId,
-          eliteId: el ? el.id : null,
-          firstDrop: el ? el.firstDrop : null,
-        });
+        kills.push(this.reward(e));
       }
     }
     return { hits, kills };

@@ -112,6 +112,8 @@ import { ChoiceOverlay } from '@/game/dialogue/ChoiceOverlay';
 import { pendingChoiceFor, type ChoiceDef } from '@/game/story/storyChoices';
 import { markLorePieceFound, allLorePiecesFound, combinedInscription } from '@/game/state/loreState';
 import { duelAction, online, sendHit } from '@/game/net/online';
+import type { KillInfo } from '@/game/enemies/enemySim';
+import { coopStep } from '@/game/net/coop';
 import { DuelPanel } from '@/game/world/DuelPanel';
 import { duel, enableSafe, inReach, isSafe, takeHits } from '@/game/net/pvp';
 import { OnlineRoster, RemotePlayers } from '@/game/world/RemotePlayers';
@@ -972,6 +974,8 @@ export function WorldScreen() {
     invulnRef.current = Math.max(0, invulnRef.current - dtMs);
     sinceHurtRef.current += dtMs;
     enemies.aggroMult = worldAggroMult(); // Olhar de Vilão (Sahur Evil): inimigos te notam de menos longe
+    coopStep(enemies);
+    if (enemies.remoteKills.length) rewardKills(enemies.remoteKills.splice(0));
     const contacts = enemies.update(dtMs, { x: px, y: py }, jumpingRef.current);
     for (const c of contacts) {
       if (invulnRef.current > 0 || fighter.state === 'dash' || fighter.isKO) continue;
@@ -1022,6 +1026,38 @@ export function WorldScreen() {
     cameraY.value += (idealCamera.y - cameraY.value) * smoothing;
   });
 
+  /** Entrega moedas, XP e itens dos inimigos derrubados (sozinho ou em grupo). */
+  const rewardKills = (kills: KillInfo[]) => {
+    if (kills.length > 0) {
+      playSfx('enemy_death');
+      haptic('medium');
+      let coins = 0;
+      let xp = 0;
+      const names: string[] = [];
+      for (const k of kills) {
+        reportKill(k.type);
+        if (k.eliteId) {
+          // Elite (Parte 2.3): o prêmio da 1ª derrota é um item já existente; o aviso usa texto traduzido.
+          names.push(t('elite_defeated'));
+          if (markEliteDefeated(k.eliteId) && k.firstDrop) {
+            if (addItem(k.firstDrop.id, k.firstDrop.n, true) > 0) names.push(`${itemName(k.firstDrop.id)} ×${k.firstDrop.n}`);
+          }
+        }
+        coins += k.coins;
+        xp += k.xp;
+        if (k.itemId) {
+          if (addItem(k.itemId, 1) > 0) names.push(itemName(k.itemId));
+          else names.push(t('bag_full'));
+        }
+      }
+      coins = Math.round(coins * killCoinsMult()); // Tesouro do Degelo (Dragão de Gelo)
+      xp = Math.round(xp * killXpMult()); // Banquete Sombrio (Dragão Sombrio)
+      addCoins(coins);
+      addXp(xp);
+      showToast(`+${coins} ${CURRENCY_ABBR}  ·  +${xp} XP${names.length ? '  ·  ' + names.join(', ') : ''}`);
+    }
+  };
+
   const handleAttack = (type: 'flash' | 'strong' | 'ultimate') => {
     if (paused || interior || diveSite || sailRef.current || attacking) return;
     const started = fighter.startAttack(type);
@@ -1060,34 +1096,7 @@ export function WorldScreen() {
       playSfx(type === 'flash' && !roll.crit ? 'hit_flesh' : 'hit_heavy', { minGapMs: 60 });
       haptic(type === 'flash' ? 'light' : 'medium');
     }
-    if (res.kills.length > 0) {
-      playSfx('enemy_death');
-      haptic('medium');
-      let coins = 0;
-      let xp = 0;
-      const names: string[] = [];
-      for (const k of res.kills) {
-        reportKill(k.type);
-        if (k.eliteId) {
-          // Elite (Parte 2.3): o prêmio da 1ª derrota é um item já existente; o aviso usa texto traduzido.
-          names.push(t('elite_defeated'));
-          if (markEliteDefeated(k.eliteId) && k.firstDrop) {
-            if (addItem(k.firstDrop.id, k.firstDrop.n, true) > 0) names.push(`${itemName(k.firstDrop.id)} ×${k.firstDrop.n}`);
-          }
-        }
-        coins += k.coins;
-        xp += k.xp;
-        if (k.itemId) {
-          if (addItem(k.itemId, 1) > 0) names.push(itemName(k.itemId));
-          else names.push(t('bag_full'));
-        }
-      }
-      coins = Math.round(coins * killCoinsMult()); // Tesouro do Degelo (Dragão de Gelo)
-      xp = Math.round(xp * killXpMult()); // Banquete Sombrio (Dragão Sombrio)
-      addCoins(coins);
-      addXp(xp);
-      showToast(`+${coins} ${CURRENCY_ABBR}  ·  +${xp} XP${names.length ? '  ·  ' + names.join(', ') : ''}`);
-    }
+    rewardKills(res.kills);
   };
 
   /** Vida zerada: congela o mundo e mostra a tela de derrota (a escolha acontece nela). */
