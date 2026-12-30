@@ -152,7 +152,7 @@ describe('sprites novos (assets/sprites-v2): importados das folhas, antigos inta
   });
   it('motor: andar 5 passos, hurt/ko/charge com quadro proprio, ultimate na pose de conjurar', () => {
     for (const c of CHARS) {
-      assert.deepEqual(S.walkFrames(c), ['walk1', 'walk2', 'walk3', 'walk4', 'walk5']);
+      assert.ok([5, 10].includes(S.walkFrames(c).length), c); // folhas com quadros extras têm 10 passos
       for (const p of ['hurt', 'ko', 'charge', 'cast']) assert.equal(S.resolvePose(c, p), S.hasPose(c, p) ? p : 'idle', `${c}/${p}`);
       assert.ok(S.hasPose(c, 'hurt') && S.hasPose(c, 'ko') && S.hasPose(c, 'cast'), c);
       const f = createFighter(c, S.getLayoutAspect(c));

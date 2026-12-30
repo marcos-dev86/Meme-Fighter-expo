@@ -143,7 +143,7 @@ describe('número e partículas do ultimate', () => {
 describe('integração', () => {
   const b = read('src/screens/BattleScreen.tsx');
   it('só um ultimate que acertou de verdade dispara o impacto (bloqueado não)', () => {
-    assert.match(b, /att\.currentAttack\?\.type === 'ultimate' && !h\.blocked && h\.dealt > 0/);
+    assert.match(b, /h\.kind === 'ult' && !h\.blocked && h\.dealt > 0/);
     assert.match(b, /onConfirm: confirmHit/);
   });
   it('a carga vem do startup do ultimate de qualquer lutador e o passo roda em todas as fases', () => {

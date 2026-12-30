@@ -18,7 +18,7 @@ import { supremeAfterDamaged, supremeAfterHit, supremeBeforeHit, supremeHudStack
 import { getLearned } from '@/game/state/skillState';
 import { endRun, getRun } from '@/game/state/towerState';
 import { CpuController } from '@/game/battle/CpuController';
-import { getLayoutAspect, getSprite, hasPose, resolvePose, SPRITE_ASPECTS } from '@/game/battle/sprites';
+import { getLayoutAspect, getSprite, hasPose, poseScale, originalSprite, resolvePose, SPRITE_ASPECTS } from '@/game/battle/sprites';
 import { stageArt } from '@/game/menu/art';
 import { STAGE_FEET, stageVariantForLight } from '@/game/battle/stages';
 import { MenuButton } from '@/game/menu/MenuButton';
@@ -157,21 +157,24 @@ let lastHitDealt = 0;
 /** Ganchos do Sea Beast (battle/seaBeastBrain.ts): ajustam o dano que ele recebe e anotam o que o jogador fez. Null nas outras lutas. */
 let seaHook: { incoming: (type: 'flash' | 'strong' | 'ultimate') => number; after: (h: { attacker: 'player' | 'beast'; type: 'flash' | 'strong' | 'ultimate'; blocked: boolean; dealt: number }) => void; beast: Fighter } | null = null;
 function checkHit(attacker: Fighter, defender: Fighter, ctx: HitCtx, onEffect: (name: EffectName, x: number, y: number, size: number) => void, dmgMult = 1, gearCrit = 0) {
-  if (!attacker.currentAttack || attacker.currentAttack.hasHit) return;
-  const box = attacker.getActiveHitbox();
-  if (!box) return;
+  // O golpe corpo a corpo e a ult em voo são conferidos separadamente.
+  checkStrike(attacker.currentAttack, attacker.getActiveHitbox(), attacker, defender, ctx, onEffect, dmgMult, gearCrit);
+  if (attacker.ultShot) checkStrike(attacker.ultShot.attack, attacker.getShotBox(), attacker, defender, ctx, onEffect, dmgMult, gearCrit);
+}
+function checkStrike(attack: Fighter['currentAttack'], box: ReturnType<Fighter['getActiveHitbox']>, attacker: Fighter, defender: Fighter, ctx: HitCtx, onEffect: (name: EffectName, x: number, y: number, size: number) => void, dmgMult: number, gearCrit: number) {
+  if (!attack || attack.hasHit || !box) return;
   const d = defender.getHurtbox();
   if (boxesOverlap(box, d) && !defender.isKO) {
-    const def = attacker.attackDefFor(attacker.currentAttack.type);
+    const def = attacker.attackDefFor(attack.type);
     let dmg = attacker[def.damageKey] * dmgMult;
     // Sea Beast: a adaptação reduz (de forma limitada) o que ele recebe do jogador; golpes dele não passam por aqui.
-    if (seaHook && defender === seaHook.beast) dmg *= seaHook.incoming(attacker.currentAttack.type);
+    if (seaHook && defender === seaHook.beast) dmg *= seaHook.incoming(attack.type);
     // Habilidades: bônus contra alvo com status e golpe crítico.
     if (attacker.statusTargetDmgMult !== 1 && defender.hasAnyStatus()) dmg *= attacker.statusTargetDmgMult;
     dmg *= attacker.tempDamageMult; // estado temporário da suprema (Ordem Recusada)
     const pre = supremeBeforeHit(attacker, defender);
     // Dano aleatorio dentro da faixa do golpe (FLASH ±15%, FORTE/SUPER ±10%) e critico (base 5% + habilidades + arma afiada).
-    const roll = rollHit({ base: dmg, type: attacker.currentAttack.type, critChance: attacker.critChance + gearCrit + pre.critBonus, critMult: attacker.critMult + pre.critMultBonus });
+    const roll = rollHit({ base: dmg, type: attack.type, critChance: attacker.critChance + gearCrit + pre.critBonus, critMult: attacker.critMult + pre.critMultBonus });
     dmg = roll.damage;
     let crit = roll.crit;
     // Combo cheio da suprema: crítico garantido (se o sorteio não deu crítico, aplica agora o mesmo multiplicador).
@@ -179,12 +182,12 @@ function checkHit(attacker: Fighter, defender: Fighter, ctx: HitCtx, onEffect: (
       dmg *= attacker.critMult + pre.critMultBonus;
       crit = true;
     }
-    const isUlt = attacker.currentAttack.type === 'ultimate';
+    const isUlt = attack.type === 'ultimate';
     if (isUlt && defender.ultTakenMult !== 1) dmg *= defender.ultTakenMult; // Cara de Paisagem (Cara Tranquilo)
     const blocked = defender.isShielding && defender.energy >= defender.shieldCost;
 
-    attacker.resolveAttackDamage();
-    const atkType = attacker.currentAttack.type;
+    attacker.resolveAttackDamage(attack);
+    const atkType = attack.type;
     const hpBefore = defender.health;
     defender.takeHit(dmg);
     if (defender.dodgedLastHit) {
@@ -199,7 +202,7 @@ function checkHit(attacker: Fighter, defender: Fighter, ctx: HitCtx, onEffect: (
     // Supremas: combo e energia de quem bateu; quebra de combo e gatilho de vida baixa de quem apanhou.
     ctx.onSupreme?.(attacker, supremeAfterHit(attacker, { dealt, blocked, forced: pre.forceCrit, defender }));
     ctx.onSupreme?.(defender, supremeAfterDamaged(defender, { dealt, blocked }));
-    if (seaHook) seaHook.after({ attacker: defender === seaHook.beast ? 'player' : 'beast', type: attacker.currentAttack.type, blocked, dealt });
+    if (seaHook) seaHook.after({ attacker: defender === seaHook.beast ? 'player' : 'beast', type: attack.type, blocked, dealt });
     // Roubo de vida: parte do dano que realmente entrou volta para quem bateu.
     if (attacker.lifesteal > 0 && !attacker.isKO) {
       if (dealt > 0) attacker.health = Math.min(attacker.maxHealth, attacker.health + dealt * attacker.lifesteal);
@@ -430,10 +433,10 @@ export function BattleScreen() {
   /** Confirmação de golpe: alimenta o combo e, se foi um ultimate que acertou de verdade, dispara o impacto juicy. */
   const confirmHit = (att: Fighter, def: Fighter, h: { x: number; y: number; dealt: number; blocked: boolean; kind: HitKind }) => {
     confirmCombo(att, def, h);
-    if (isTraining && (h.dealt > 0 || h.blocked)) trainingRef.push({ dealt: att === p1, kind: kindOfAttack(att.currentAttack?.type), rawDamage: h.dealt, crit: h.kind === 'crit', blocked: h.blocked, combo: att === p1 ? comboRef.count : 0 });
-    tallyRef.current.hit({ byPlayer: att === p1, dealt: h.dealt, blocked: h.blocked, attack: att.currentAttack?.type });
+    if (isTraining && (h.dealt > 0 || h.blocked)) trainingRef.push({ dealt: att === p1, kind: kindOfAttack(h.kind === 'ult' ? 'ultimate' : att.currentAttack?.type), rawDamage: h.dealt, crit: h.kind === 'crit', blocked: h.blocked, combo: att === p1 ? comboRef.count : 0 });
+    tallyRef.current.hit({ byPlayer: att === p1, dealt: h.dealt, blocked: h.blocked, attack: h.kind === 'ult' ? 'ultimate' : att.currentAttack?.type });
     const jo = juiceOpts();
-    if (att.currentAttack?.type === 'ultimate' && !h.blocked && h.dealt > 0) {
+    if (h.kind === 'ult' && !h.blocked && h.dealt > 0) {
       const pal = ultPaletteFor(att.characterKey);
       ultRef.impact(h.x, h.y, pal);
       spawnBurst(fxRef.current, { x: h.x, y: h.y, count: 22, speed: 7.5, life: 440, color: pal.burst, light: jo.light });
@@ -1580,7 +1583,10 @@ function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fig
   useEffect(() => {
     if (cos) preloadBodySprites(fighter.characterKey, skinId);
   }, [cos, fighter.characterKey, skinId]);
-  const source = cos ? getBodySprite(fighter.characterKey, poseKey, cos.skin) : getSprite(fighter.characterKey, poseKey);
+  // Com item visual equipado valem os quadros originais; sem item, os extras.
+  const plain = cos ? originalSprite(fighter.characterKey, poseKey) : null;
+  const artPose = plain?.pose ?? poseKey;
+  const source = cos ? getBodySprite(fighter.characterKey, artPose, cos.skin, true) : getSprite(fighter.characterKey, poseKey);
   const frameAspect = SPRITE_ASPECTS[fighter.characterKey][poseKey] ?? 1;
   const refHeight = fighter.getReferenceHeight();
   // Height is always the idle reference height - never recalculated per
@@ -1592,7 +1598,10 @@ function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fig
   // way around (fixed width, height derived from each pose's own
   // aspect), which is what made the character visibly grow/shrink
   // upward mid-attack.
-  const frameWidth = refHeight * frameAspect;
+  // Quadro mais alto que o parado cresce para cima, com os pés no mesmo chão.
+  const frameHeight = refHeight * (cos ? 1 : poseScale(fighter.characterKey, poseKey));
+  const frameTop = refHeight - frameHeight;
+  const frameWidth = frameHeight * (plain?.aspect ?? frameAspect);
   const xOffset = (fighter.drawWidth - frameWidth) / 2;
 
   const flicker = fighter.state === 'hurt' && Math.floor(fighter.hitstunTimer / 60) % 2 === 0;
@@ -1602,7 +1611,7 @@ function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fig
   // Recuo + amassado do sprite atingido (ancorado nos pés), também só aparência.
   const rv = reactionVisual(fighter.reactPower, fighter.reactTimer, fighter.reactDur, fighter.reactDir);
   // Silhueta do quadro atual: o mesmo recorte do sprite, então o flash/tint acompanha o formato de qualquer lutador (dragões inclusive).
-  const silhouetteBox = { position: 'absolute' as const, left: xOffset, top: 0, width: frameWidth, height: refHeight };
+  const silhouetteBox = { position: 'absolute' as const, left: xOffset, top: frameTop, width: frameWidth, height: frameHeight };
 
   // Held weapon/shield (p1 only): pinned to the hand of the current frame.
   let gearNode: React.ReactNode = null;
@@ -1616,7 +1625,7 @@ function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fig
         <HeldGear
           weapon={g.weapon}
           shield={g.shield}
-          box={{ left: xOffset, top: 0, width: frameWidth, height: refHeight }}
+          box={{ left: xOffset, top: frameTop, width: frameWidth, height: frameHeight }}
           hand={hand}
           charH={refHeight}
           dir={fighter.facing}
@@ -1627,7 +1636,6 @@ function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fig
     }
   }
 
-  const ultActive = fighter.currentAttack?.type === 'ultimate' && fighter.currentAttack.phase !== 'recovery';
   const ultAspect = SPRITE_ASPECTS[fighter.characterKey].ult ?? 1;
   const ultW = fighter.ultEffectWidth;
   const ultH = ultW / ultAspect;
@@ -1656,13 +1664,13 @@ function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fig
     >
       {/* Wrapper da reação de golpe: recuo/amassado com a base nos pés. A rotação do KO fica no View de fora. */}
       <View style={{ position: 'absolute', left: 0, top: 0, width: fighter.drawWidth, height: refHeight, transformOrigin: '50% 100%', transform: [{ translateX: rv.shiftX + charge.shiftX }, { scaleX: rv.scaleX * (victory ? victory.scaleX : 1) * charge.scaleX }, { scaleY: rv.scaleY * (victory ? victory.scaleY : 1) * charge.scaleY }] }}>
-      {cos && <CapeLayer characterKey={fighter.characterKey} poseKey={poseKey} box={{ left: xOffset, top: 0, width: frameWidth, height: refHeight }} dir={fighter.facing} cosmeticId={cos.cape} />}
+      {cos && <CapeLayer characterKey={fighter.characterKey} poseKey={artPose} box={{ left: xOffset, top: frameTop, width: frameWidth, height: frameHeight }} dir={fighter.facing} cosmeticId={cos.cape} />}
       <Image
         source={source}
         resizeMode="stretch"
-        style={[{ position: 'absolute', left: xOffset, top: 0, width: frameWidth, height: refHeight }, { transform: [{ scaleX: fighter.facing }] }]}
+        style={[{ position: 'absolute', left: xOffset, top: frameTop, width: frameWidth, height: frameHeight }, { transform: [{ scaleX: fighter.facing }] }]}
       />
-      {cos && <HatLayer characterKey={fighter.characterKey} poseKey={poseKey} box={{ left: xOffset, top: 0, width: frameWidth, height: refHeight }} dir={fighter.facing} cosmeticId={cos.hat} />}
+      {cos && <HatLayer characterKey={fighter.characterKey} poseKey={artPose} box={{ left: xOffset, top: frameTop, width: frameWidth, height: frameHeight }} dir={fighter.facing} cosmeticId={cos.hat} />}
       {withGear && gearNode}
       {STATUS_KINDS.filter((k) => fighter.hasStatus(k)).map((k) => (
         // Tint do status (veneno, gelo...) na silhueta do quadro: com os quadros largos dos sprites novos o retângulo antigo aparecia.
@@ -1680,11 +1688,12 @@ function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fig
       )}
       {fighter.state === 'shield' && <ShieldGif cx={xOffset + frameWidth / 2} cy={refHeight * 0.55} size={Math.max(frameWidth, refHeight) * 1.15} />}
       {fighter.state === 'charge' && !hasPose(fighter.characterKey, 'charge') && <AuraEffect active width={fighter.drawWidth} height={refHeight} />}
-      {ultActive && (
+      {fighter.ultShot && (
         <Image
+          testID="ult-shot"
           source={getSprite(fighter.characterKey, 'ult')}
           resizeMode="stretch"
-          style={{ position: 'absolute', left: fighter.drawWidth * 0.75, top: ultY, width: ultW, height: ultH }}
+          style={{ position: 'absolute', left: fighter.ultShot.x - fighter.x - ultW / 2, top: fighter.ultShot.y - fighter.y + ultY, width: ultW, height: ultH, transform: [{ scaleX: fighter.ultShot.dir }] }}
         />
       )}
       </View>

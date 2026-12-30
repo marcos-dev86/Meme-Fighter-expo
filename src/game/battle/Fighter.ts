@@ -11,7 +11,7 @@ import type { IconName } from '@/game/ui/iconRegistry';
 
 export type FighterState = 'idle' | 'walk' | 'dash' | 'flash' | 'strong' | 'shield' | 'charge' | 'hurt' | 'ko';
 import { BASE_CRIT_CHANCE, BASE_CRIT_MULT } from './damageRoll';
-import { walkFrames } from './sprites';
+import { animFrames, seqFrames, walkFrames } from './sprites';
 import { resetSupremeForRound, tickSupreme, type SupremeState } from './supremes';
 export type AttackType = 'flash' | 'strong' | 'ultimate';
 export type AttackPhase = 'startup' | 'active' | 'recovery';
@@ -103,6 +103,8 @@ export class Fighter {
   groundY = 0;
   vy = 0;
   isGrounded = true;
+  /** A ult é arremessada: segue reto até sair da tela, mesmo que quem lançou leve um golpe. */
+  ultShot: { attack: NonNullable<Fighter['currentAttack']>; x: number; y: number; box: Box; dir: 1 | -1 } | null = null;
   facing: 1 | -1 = 1;
 
   drawWidth = 160;
@@ -536,6 +538,7 @@ export class Fighter {
     this.y = y;
     this.groundY = y;
     this.vy = 0;
+    this.ultShot = null;
     this.isGrounded = true;
     this.facing = facing;
     this.isKO = false;
@@ -566,7 +569,7 @@ export class Fighter {
   }
 
   getActiveHitbox(): Box | null {
-    if (!this.currentAttack || this.currentAttack.phase !== 'active') return null;
+    if (!this.currentAttack || this.currentAttack.phase !== 'active' || this.currentAttack.type === 'ultimate') return null;
     const def = ATTACK_DEFS[this.currentAttack.type];
     const hb = this.getHurtbox();
     if (this.facing === 1) {
@@ -575,10 +578,10 @@ export class Fighter {
     return { x1: hb.x1 - def.range, y1: hb.y1, x2: hb.x1, y2: hb.y2 };
   }
 
-  resolveAttackDamage(): number | null {
-    if (!this.currentAttack || this.currentAttack.hasHit) return null;
-    const def = ATTACK_DEFS[this.currentAttack.type];
-    this.currentAttack.hasHit = true;
+  resolveAttackDamage(attack = this.currentAttack): number | null {
+    if (!attack || attack.hasHit) return null;
+    const def = ATTACK_DEFS[attack.type];
+    attack.hasHit = true;
     this.gainEnergy(def.energyGain * this.energyGainMult);
     return this[def.damageKey];
   }
@@ -642,6 +645,11 @@ export class Fighter {
       if (this.currentAttack.phase === 'startup' && this.currentAttack.timer >= def.startup) {
         this.currentAttack.phase = 'active';
         this.currentAttack.timer = 0;
+        if (this.currentAttack.type === 'ultimate') {
+          const hb = this.getHurtbox();
+          const dir = this.facing === 1 ? 1 : -1;
+          this.ultShot = { attack: this.currentAttack, x: dir === 1 ? hb.x2 : hb.x1, y: this.y, box: hb, dir };
+        }
       } else if (this.currentAttack.phase === 'active' && this.currentAttack.timer >= def.active) {
         this.currentAttack.phase = 'recovery';
         this.currentAttack.timer = 0;
@@ -651,7 +659,22 @@ export class Fighter {
       }
     }
 
+    this.moveShot(frameScale);
     this.advanceAnimation(dt);
+  }
+
+  private moveShot(frameScale: number) {
+    const shot = this.ultShot;
+    if (!shot) return;
+    shot.x += shot.dir * 14 * frameScale;
+    if (shot.x < -this.ultEffectWidth || shot.x > 1280 + this.ultEffectWidth) this.ultShot = null;
+  }
+
+  getShotBox(): Box | null {
+    const shot = this.ultShot;
+    if (!shot || shot.attack.hasHit) return null;
+    const half = this.ultEffectWidth * 0.35;
+    return { x1: shot.x - half, y1: shot.box.y1, x2: shot.x + half, y2: shot.box.y2 };
   }
 
   private tickStatus(dt: number) {
@@ -684,12 +707,22 @@ export class Fighter {
   /** Quadros da animação do estado atual (o andar tem 3, 4 ou 5 passos conforme a folha do personagem: ver walkFrames). */
   private framesFor(): string[] {
     if (this.state === 'walk') return walkFrames(this.characterKey);
-    return ANIMATIONS[this.state];
+    if (this.state === 'strong') {
+      const hit = seqFrames(this.characterKey, 'strong');
+      if (hit.length) return hit;
+    }
+    return animFrames(this.characterKey, this.state === 'shield' ? 'guard' : ANIMATIONS[this.state][0]);
   }
 
   get currentSpriteKey(): string {
     // Ultimate: o personagem fica parado na pose de conjurar (quadro 'cast' dos sprites novos; nos antigos vira o dash).
     if (this.currentAttack?.type === 'ultimate' && this.state === 'dash') return 'cast';
+    // No ar (sem golpe nem dor): o quadro do pulo segue a velocidade vertical.
+    if (!this.isGrounded && (this.state === 'idle' || this.state === 'walk')) {
+      const jump = seqFrames(this.characterKey, 'jump');
+      const t = (this.vy + this.jumpPower) / (2 * this.jumpPower);
+      if (jump.length) return jump[Math.max(0, Math.min(jump.length - 1, Math.floor(t * jump.length)))];
+    }
     const frames = this.framesFor();
     return frames[this.frameIndex % frames.length];
   }
@@ -698,9 +731,12 @@ export class Fighter {
     const frames = this.framesFor();
     if (frames.length <= 1) return;
     this.frameTimer += dt;
-    if (this.frameTimer >= this.frameDuration) {
+    // O passo mantém o tempo do ciclo; golpe e queda tocam uma vez e param no último quadro.
+    const once = this.state === 'strong' || this.state === 'ko';
+    const ms = this.state === 'walk' ? (this.frameDuration * Math.min(5, frames.length)) / frames.length : this.state === 'idle' ? 180 : this.state === 'strong' ? 60 : 110;
+    if (this.frameTimer >= ms) {
       this.frameTimer = 0;
-      this.frameIndex = (this.frameIndex + 1) % frames.length;
+      this.frameIndex = once ? Math.min(this.frameIndex + 1, frames.length - 1) : (this.frameIndex + 1) % frames.length;
     }
   }
 }

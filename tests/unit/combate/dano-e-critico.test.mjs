@@ -147,7 +147,7 @@ describe('ligacao no jogo', () => {
   it('VERSUS e MUNDO usam rollHit com o critico da arma', () => {
     const b = fs.readFileSync(new URL('../../../src/screens/BattleScreen.tsx', import.meta.url), 'utf8');
     const w = fs.readFileSync(new URL('../../../src/screens/WorldScreen.tsx', import.meta.url), 'utf8');
-    assert.match(b, /rollHit\(\{ base: dmg, type: attacker\.currentAttack\.type, critChance: attacker\.critChance \+ gearCrit/);
+    assert.match(b, /rollHit\(\{ base: dmg, type: attack\.type, critChance: attacker\.critChance \+ gearCrit/);
     assert.match(b, /gear\.damageMult, gear\.critChance\)/);
     assert.ok(!/Math\.random\(\) < attacker\.critChance/.test(b), 'sorteio antigo de critico sobrou');
     assert.match(w, /rollHit\(\{ base: fighter\[def\.damageKey\] \* gear\.damageMult/);

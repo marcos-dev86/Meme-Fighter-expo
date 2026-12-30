@@ -257,7 +257,7 @@ print('OK' if not bad else bad[:5])
 describe('PNGs novos otimizados', () => {
   it('nenhum quadro de sprites-v2 / skins-v2 passa de 64 KB e as pastas ficaram leves', () => {
     let total = 0;
-    for (const dir of ['assets/sprites-v2', 'assets/skins-v2']) for (const p of walk(dir)) {
+    for (const dir of ['assets/sprites-v2', 'assets/skins-v2']) for (const p of walk(dir).filter((x) => !x.includes('/x/'))) { // quadros extras: qualidade original, sem limite
       if (!p.endsWith('.png')) continue;
       const sz = fs.statSync(new URL(`../../../${p}`, import.meta.url)).size;
       total += sz;

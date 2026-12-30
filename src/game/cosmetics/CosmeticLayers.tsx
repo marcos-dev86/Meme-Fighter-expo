@@ -1,7 +1,7 @@
 import React from 'react';
 import { Asset } from 'expo-asset';
 import { Image, Platform, View, type ImageStyle, type ImageSourcePropType } from 'react-native';
-import { getSprite, SPRITE_ASPECTS } from '@/game/battle/sprites';
+import { getSprite, SPRITE_ASPECTS, originalSprite } from '@/game/battle/sprites';
 import { SKIN_SPRITES_V2 } from './wearV2';
 import { ICON_SOURCES } from '@/game/ui/iconRegistry';
 import { canWearCosmetics, getCosmeticAnchors } from './anchors';
@@ -22,7 +22,11 @@ const HAT_BASE = 0.82;
 const PIXELATED = Platform.OS === 'web' ? ({ imageRendering: 'pixelated' } as unknown as ImageStyle) : null;
 
 /** Sprite do corpo na pose, já com a skin equipada (se houver). */
-export function getBodySprite(characterKey: string, poseKey: string, skinId: string | null): ImageSourcePropType {
+export function getBodySprite(characterKey: string, poseKey: string, skinId: string | null, plain = false): ImageSourcePropType {
+  if (plain) {
+    const art = originalSprite(characterKey as never, poseKey);
+    return (skinId && SKIN_SPRITES_V2[characterKey]?.[skinFolder(skinId)]?.[art.pose]) || art.source;
+  }
   if (skinId) {
     const s = SKIN_SPRITES_V2[characterKey]?.[skinFolder(skinId)]?.[poseKey];
     if (s) return s;

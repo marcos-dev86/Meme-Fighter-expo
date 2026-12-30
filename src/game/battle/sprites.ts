@@ -1,3 +1,4 @@
+import { SOURCES_EXTRA } from './spritesExtra';
 import type { CharacterKey } from './Fighter';
 import { ASPECTS_V2, SOURCES_V2 } from './spritesV2';
 
@@ -27,10 +28,45 @@ import { ASPECTS_V2, SOURCES_V2 } from './spritesV2';
  * Quadros dos lutadores: SO os sprites novos (assets/sprites-v2, recortados das folhas do dono por tools/import_sheets.py e
  * registrados em spritesV2.ts). Os desenhos antigos (legacy-sprites) foram apagados.
  */
-const SOURCES = SOURCES_V2 as Record<CharacterKey, Record<string, number>>;
-export const SPRITE_ASPECTS = ASPECTS_V2 as Record<CharacterKey, Record<string, number>>;
+/** Cópia: os quadros extras entram aqui sem alterar as tabelas originais. */
+const copy = (table: object) => Object.fromEntries(Object.entries(table).map(([k, v]) => [k, { ...(v as object) }])) as Record<CharacterKey, Record<string, number>>;
+const SOURCES = copy(SOURCES_V2);
+export const SPRITE_ASPECTS = copy(ASPECTS_V2);
 
 /** Quadros alternativos quando o personagem nao tem aquele quadro (folha antiga nao traz hurt/ko/charge/cast). */
+// Quadros extras entram por cima da folha base.
+const SCALES: Record<string, Record<string, number>> = {};
+for (const [id, poses] of Object.entries(SOURCES_EXTRA)) {
+  const k = id as CharacterKey;
+  for (const [pose, [source, aspect, scale]] of Object.entries(poses)) {
+    SOURCES[k][pose] = source;
+    SPRITE_ASPECTS[k][pose] = aspect;
+    (SCALES[id] ??= {})[pose] = scale;
+  }
+}
+/** Altura do quadro em relação ao parado (pulo e golpes têm tela maior). */
+export const poseScale = (character: CharacterKey, pose: string): number => SCALES[character]?.[pose] ?? 1;
+/** Variações de uma pose: pose, pose_2, pose_3... */
+export function animFrames(character: CharacterKey, pose: string): string[] {
+  const list = [pose];
+  for (let i = 2; hasPose(character, `${pose}_${i}`); i++) list.push(`${pose}_${i}`);
+  return list;
+}
+/** Quadros numerados (strong1..5, jump1..5); vazio se o personagem não tem. */
+export function seqFrames(character: CharacterKey, pose: string): string[] {
+  const list: string[] = [];
+  for (let i = 1; hasPose(character, `${pose}${i}`); i++) list.push(`${pose}${i}`);
+  return list;
+}
+
+/** Desenho original da pose: é o que combina com skins, chapéus e capas. */
+export function originalSprite(character: CharacterKey, pose: string) {
+  const near = pose.replace(/_\d+$/, '').replace(/^walk(\d+)$/, (_, n) => `walk${((Number(n) - 1) % 5) + 1}`).replace(/^strong\d$/, 'strong').replace(/^jump\d$/, 'idle');
+  const key = SOURCES_V2[character as keyof typeof SOURCES_V2]?.[near as never] ? near : 'idle';
+  const set = SOURCES_V2[character as keyof typeof SOURCES_V2] as Record<string, number>;
+  return { pose: key, source: set[key], aspect: (ASPECTS_V2 as Record<string, Record<string, number>>)[character][key] ?? 1 };
+}
+
 const POSE_FALLBACK: Record<string, string> = { cast: 'dash', walk5: 'walk1', walk4: 'walk1' };
 
 export function hasPose(character: CharacterKey, poseKey: string): boolean {
@@ -47,7 +83,7 @@ export function resolvePose(character: CharacterKey, poseKey: string): string {
 
 /** Quadros do andar: os walkN que o personagem tem (minimo 3). */
 export function walkFrames(character: CharacterKey): string[] {
-  const n = [1, 2, 3, 4, 5].filter((i) => hasPose(character, `walk${i}`)).length;
+  const n = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].filter((i) => hasPose(character, `walk${i}`)).length;
   return Array.from({ length: Math.max(3, n) }, (_, i) => `walk${i + 1}`);
 }
 

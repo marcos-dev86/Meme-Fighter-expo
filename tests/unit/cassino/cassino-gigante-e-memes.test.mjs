@@ -313,14 +313,14 @@ describe('os 3 troncos: Sahur, Sahur God, Sahur Evil', () => {
       const f = createFighter(k, getLayoutAspect(k));
       f.setState('walk');
       const seen = new Set();
-      for (let i = 0; i < 12; i++) { seen.add(f.currentSpriteKey); f.update(130, 1); }
-      // sprites novos (assets/sprites-v2) andam em 5 passos; os antigos em 4
-      assert.deepEqual([...seen].sort(), ['walk1', 'walk2', 'walk3', 'walk4', 'walk5'], k);
-      for (const st of ['dash', 'flash', 'strong']) { f.setState(st); assert.equal(f.currentSpriteKey, st); }
+      for (let i = 0; i < 30; i++) { seen.add(f.currentSpriteKey); f.update(130, 1); }
+      // folhas com quadros extras andam em 10 passos; as outras em 5
+      assert.ok(seen.size === 5 || seen.size === 10, `${k}: ${seen.size}`);
+      for (const st of ['dash', 'flash', 'strong']) { f.setState(st); assert.ok(f.currentSpriteKey.startsWith(st), `${k}/${f.currentSpriteKey}`); }
     }
     const d = createFighter('dogge', getLayoutAspect('dogge')); d.setState('walk');
-    const seen = new Set(); for (let i = 0; i < 12; i++) { seen.add(d.currentSpriteKey); d.update(130, 1); }
-    assert.deepEqual([...seen].sort(), ['walk1', 'walk2', 'walk3', 'walk4', 'walk5']);
+    const seen = new Set(); for (let i = 0; i < 30; i++) { seen.add(d.currentSpriteKey); d.update(130, 1); }
+    assert.equal(seen.size, 10); // o Dogge tem 10 passos
   });
   it('9 poses existem em disco e as proporcoes batem com as imagens', () => {
     for (const k of KEYS) {
@@ -328,7 +328,8 @@ describe('os 3 troncos: Sahur, Sahur God, Sahur Evil', () => {
       const have = Object.keys(SPRITE_ASPECTS[k]);
       for (const p of core) assert.ok(have.includes(p), `${k}/${p}`);
       const dir = 'sprites-v2';
-      for (const p of have) assert.ok(fs.existsSync(new URL(`../../../assets/${dir}/${k}/${p}.png`, import.meta.url)), `${k}/${p}`);
+      const file = (p) => [`${k}/${p}`, `${k}/x/${p}`].some((n) => fs.existsSync(new URL(`../../../assets/${dir}/${n}.png`, import.meta.url)));
+      for (const p of have) assert.ok(file(p), `${k}/${p}`);
       assert.ok(getLayoutAspect(k) > 0);
     }
   });

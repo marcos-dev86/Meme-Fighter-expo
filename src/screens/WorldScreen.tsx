@@ -765,7 +765,8 @@ export function WorldScreen() {
       }
 
       frameTimerRef.current += dtMs;
-      if (frameTimerRef.current >= WALK_FRAME_MS) {
+      // Folhas com 10 passos andam no mesmo ritmo das de 5.
+      if (frameTimerRef.current >= (WALK_FRAME_MS * 5) / Math.max(5, walkFrames(getStoryCharacter(getStoryCharacterId()).fighter).length)) {
         frameTimerRef.current = 0;
         setFrameIndex((i) => (i + 1) % walkFrames(getStoryCharacter(getStoryCharacterId()).fighter).length);
       }
@@ -1413,7 +1414,7 @@ export function WorldScreen() {
     preloadBodySprites(worldChar, wears ? cosEq.skin : null);
   }, [worldChar, wears, cosEq.skin]);
   const poseKey = attacking ? (attacking === 'ultimate' ? 'dash' : attacking) : charging && hasPose(worldChar, 'charge') ? 'charge' : playerState === 'walking' ? `walk${frameIndex + 1}` : 'idle';
-  const sprite = getBodySprite(worldChar, poseKey, wears ? cosEq.skin : null);
+  const sprite = getBodySprite(worldChar, poseKey, wears ? cosEq.skin : null, !!wears);
   const BOX_W = PLAYER_SIZE.x * 1.9;
   const BOX_H = PLAYER_SIZE.y * 1.7;
   const poseAspect = SPRITE_ASPECTS[worldChar][poseKey] ?? 1;
