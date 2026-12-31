@@ -39,6 +39,8 @@ export interface BattleSetup {
   /** missão de duelo (recompensa e conclusão da missão) */
   questId?: string;
   extraProcs: StatusProc[];
+  /** Chefe em grupo: se ainda não tinha caído quando a luta começou (o aviso de um aliado pode chegar antes do prêmio). */
+  firstKill?: boolean;
 }
 
 export interface BattleParams {
@@ -173,7 +175,9 @@ export function grantVictory(s: BattleSetup, hpPct: number, flawless = false): G
     }
   };
   if (s.kind === 'boss' && s.boss) {
-    const first = markBossDefeated(s.boss.id);
+    const marked = markBossDefeated(s.boss.id);
+    // Em grupo o aviso de um aliado pode chegar antes do prêmio: vale o que era verdade no começo da luta.
+    const first = s.firstKill ?? marked;
     // Diamond Meme + conquistas da conta (só a 1ª vitória rende diamantes).
     const dm = noteBossDefeated(s.boss.id, first, flawless);
     g.gems += dm;

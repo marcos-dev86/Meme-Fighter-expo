@@ -5,11 +5,14 @@ import { coop, myId, online, sendEnemies, sendEnemyHit, sharedWorld } from './on
 import { VISIT_SLOT } from './worldSync';
 
 let sent = 0;
-export function coopStep(enemies: EnemyManager) {
+/** Estou no mundo do host (o host nele, os visitantes na cópia)? */
+export function inSharedWorld() {
   const s = getSession();
+  return online.status === 'on' && !!s && (online.isHost ? sharedWorld() === s.createdAt && s.slot >= 0 : s.slot === VISIT_SLOT);
+}
+export function coopStep(enemies: EnemyManager) {
   const host = online.isHost;
-  const active = online.status === 'on' && !!s && (host ? sharedWorld() === s.createdAt && s.slot >= 0 : s.slot === VISIT_SLOT);
-  if (!active) {
+  if (!inSharedWorld()) {
     enemies.others = [];
     enemies.onHit = null;
     coop.hits.length = 0;

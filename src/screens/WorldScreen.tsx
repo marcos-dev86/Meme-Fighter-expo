@@ -113,7 +113,8 @@ import { pendingChoiceFor, type ChoiceDef } from '@/game/story/storyChoices';
 import { markLorePieceFound, allLorePiecesFound, combinedInscription } from '@/game/state/loreState';
 import { duelAction, online, sendHit } from '@/game/net/online';
 import type { KillInfo } from '@/game/enemies/enemySim';
-import { coopStep } from '@/game/net/coop';
+import { coopStep, inSharedWorld } from '@/game/net/coop';
+import { raid } from '@/game/net/raid';
 import { DuelPanel } from '@/game/world/DuelPanel';
 import { duel, enableSafe, inReach, isSafe, takeHits } from '@/game/net/pvp';
 import { OnlineRoster, RemotePlayers } from '@/game/world/RemotePlayers';
@@ -1100,6 +1101,13 @@ export function WorldScreen() {
     rewardKills(res.kills);
   };
 
+  /** Chefe do mundo com alguém da sala no mesmo mundo = luta em grupo; se já há uma desse chefe, entra nela. */
+  const fightBoss = (bossId: string, join = false) => {
+    const together = !!BOSS_BY_ID[bossId]?.spot && inSharedWorld() && [...online.peers.values()].some((p) => p.host || p.info?.visit);
+    const mode = join ? 'join' : !together ? '' : !raid.info ? 'lead' : raid.info.boss === bossId ? 'join' : '';
+    router.push({ pathname: '/battle', params: { p1: getStoryCharacter(getStoryCharacterId()).fighter, p2Control: 'cpu', bossId, ...(mode ? { raid: mode } : null) } } as never);
+  };
+
   /** Vida zerada: congela o mundo e mostra a tela de derrota (a escolha acontece nela). */
   const beginDowned = () => {
     if (downedRef.current) return;
@@ -1471,7 +1479,7 @@ export function WorldScreen() {
         }}
         onBossFight={(bossId) => {
           setDiveSite(null);
-          router.push({ pathname: '/battle', params: { p1: getStoryCharacter(getStoryCharacterId()).fighter, p2Control: 'cpu', bossId } } as never);
+          fightBoss(bossId);
         }}
       />
     );
@@ -1579,7 +1587,7 @@ export function WorldScreen() {
       </View>
 
       <OnlineRoster />
-      <DuelPanel onStart={() => (fighter.health = fighter.maxHealth)} />
+      <DuelPanel onStart={() => (fighter.health = fighter.maxHealth)} onRaid={(bossId) => fightBoss(bossId, true)} />
       {!sail && <ClockPill top={insets.top + 8} weather={weather} />}
 
       {/* INTERFACE DO MODO HISTÓRIA (layout novo): vida e energia com a arte do jogo, MISSÃO logo abaixo, pausa no centro, mapa com moedas e diamantes à direita */}
@@ -1819,7 +1827,7 @@ export function WorldScreen() {
           onAccept={() => {
             const b = bossOffer;
             setBossOffer(null);
-            router.push({ pathname: '/battle', params: { p1: getStoryCharacter(getStoryCharacterId()).fighter, p2Control: 'cpu', bossId: b.id } } as never);
+            fightBoss(b.id);
           }}
           onDecline={() => setBossOffer(null)}
         />

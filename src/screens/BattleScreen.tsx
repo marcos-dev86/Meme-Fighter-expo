@@ -62,6 +62,9 @@ import { decodeItems } from '@/game/battle/versusLoadout';
 import { CapeLayer, HatLayer, getBodySprite, preloadBodySprites, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { getEquipped } from '@/game/state/cosmeticsState';
 import { BattleSkyOverlay } from '@/game/battle/BattleSkyOverlay';
+import { isBossDefeated } from '@/game/state/bossState';
+import { myId, online, raidAction, sendRaidState } from '@/game/net/online';
+import { RAID_HP_PER_ALLY, RAID_MAX, RAID_MS, applyFighter as applyRemote, createPuppet, hurtBoss, newStatus, packFighter, pickTarget, raid, type Puppet } from '@/game/net/raid';
 import { WeatherLayer } from '@/game/world/WeatherLayer';
 import { getSettings, setFightTutorial, useSettings } from '@/game/state/settingsState';
 import { DPad } from '@/game/input/DPad';
@@ -255,13 +258,16 @@ export function BattleScreen() {
   const { width, height } = useWindowDimensions();
   const itemAnchor = useItemMenuAnchor();
   const { t } = useI18n();
-  const params = useLocalSearchParams<{ siegeWave?: string; siegeTotal?: string; p1?: string; p2?: string; p2Control?: string; training?: string; stageKey?: string; questId?: string; difficulty?: string; bossId?: string; tower?: string; rival?: string; items1?: string; items2?: string }>();
+  const params = useLocalSearchParams<{ siegeWave?: string; siegeTotal?: string; p1?: string; p2?: string; p2Control?: string; training?: string; stageKey?: string; questId?: string; difficulty?: string; bossId?: string; tower?: string; rival?: string; items1?: string; items2?: string; raid?: string }>();
   // What this fight is (plain / quest / boss / tower floor / rival) and how strong the opponent is.
   const setup = useRef(resolveSetup(params, { questOpponent: params.questId ? ((params.p2 as CharacterKey) || undefined) : undefined })).current;
-  const ROUNDS_TO_WIN = setup.roundsToWin;
+  // Chefe em grupo (net/raid.ts): o líder roda o chefe; quem entra vê uma cópia e controla só o próprio lutador.
+  const group = setup.kind === 'boss' && (params.raid === 'lead' || params.raid === 'join');
+  const remoteBoss = group && params.raid === 'join';
+  const ROUNDS_TO_WIN = group ? 1 : setup.roundsToWin;
   /** Lutas de história (missão de duelo, chefe, rival) usam a vida do mundo e devolvem a vida final. */
   const carryStoryHp = usesStoryHp(setup.kind);
-  const ROUND_TIME_MS = setup.roundMs;
+  const ROUND_TIME_MS = group ? RAID_MS : setup.roundMs;
   const isSpecial = setup.kind === 'boss' || setup.kind === 'tower' || setup.kind === 'rival';
 
   // Fight music; the world's track comes back when the fight screen closes.
@@ -366,7 +372,7 @@ export function BattleScreen() {
   const phaseRef = useRef<Phase>('intro');
   /** Cena de entrada de chefe (juicy/bossCinematic.ts): só no 1º round, antes do ROUND 1. 0 = luta sem cena. */
   const cineOptsRef = useRef({ reduce: !!getSettings().reduceFx, light: getSettings().lightMode });
-  const cineTotalRef = useRef(setup.bossFight ? bossCineTotal(cineOptsRef.current) : 0);
+  const cineTotalRef = useRef(setup.bossFight && !remoteBoss ? bossCineTotal(cineOptsRef.current) : 0);
   const phaseTimerRef = useRef(INTRO_MS + cineTotalRef.current);
   /** Idade da cena neste instante; -1 quando não há cena em andamento. */
   const cineAge = () => (cineTotalRef.current > 0 && phaseRef.current === 'intro' && phaseTimerRef.current > INTRO_MS ? cineTotalRef.current - (phaseTimerRef.current - INTRO_MS) : -1);
@@ -388,7 +394,9 @@ export function BattleScreen() {
 
   const [, tick] = useState(0);
   const [phase, setPhase] = useState<Phase>('intro');
-  const [paused, setPaused] = useState(false);
+  const [pauseMenu, setPaused] = useState(false);
+  /** Em grupo o menu abre mas nada congela: a luta dos outros continua. */
+  const paused = pauseMenu && !group;
   const tookDamage = useRef(false);
   /** Placar da luta para as conquistas (account/fightTally.ts): só LÊ o que a luta resolveu. */
   const tallyRef = useRef(new FightTally());
@@ -396,8 +404,8 @@ export function BattleScreen() {
   // Pausa de verdade: silencia efeitos/ambientes e congela animações; a batalha congela o mundo por baixo.
   useEffect(() => {
     setGamePaused(paused);
-    if (paused) noteStat('pauses'); // conquista secreta "Preciso de um Tempo"
-  }, [paused]);
+    if (pauseMenu) noteStat('pauses'); // conquista secreta "Preciso de um Tempo"
+  }, [paused, pauseMenu]);
   useEffect(() => {
     setBattleOpen(true);
     return () => {
@@ -613,7 +621,7 @@ export function BattleScreen() {
   const startedRef = useRef(false);
   if (!startedRef.current) {
     startedRef.current = true;
-    p1.resetForRound(200, groundFeetY - p1.getReferenceHeight(), 1);
+    p1.resetForRound(remoteBoss ? 320 : 200, groundFeetY - p1.getReferenceHeight(), 1);
     p2.resetForRound(900, groundFeetY - p2.getReferenceHeight(), -1);
   }
 
@@ -661,12 +669,13 @@ export function BattleScreen() {
     setMusicDynamics(d);
   };
 
-  const endRound = () => {
+  const endRound = (playerWins?: boolean) => {
     comboRef.breakCombo();
     phaseRef.current = 'roundEnd';
     phaseTimerRef.current = ROUND_END_MS;
     const wonBefore = p1.roundsWon;
-    if (p1.isKO && !p2.isKO) p2.roundsWon++;
+    if (playerWins !== undefined) (playerWins ? p1 : p2).roundsWon++; // em grupo vale o resultado do líder
+    else if (p1.isKO && !p2.isKO) p2.roundsWon++;
     else if (p2.isKO && !p1.isKO) p1.roundsWon++;
     else if (roundNumberRef.current >= 5) {
       if (Math.random() < 0.5) p1.roundsWon++;
@@ -707,8 +716,104 @@ export function BattleScreen() {
     fxRef.current.shakeMax = fxRef.current.shakeLife = 260;
   };
 
+  const raidRef = useRef({
+    allies: new Map<string, { f: Fighter; mem: Puppet }>(),
+    boss: createPuppet(),
+    hp: null as number | null,
+    status: {} as Fighter['status'],
+    target: null as Fighter | null,
+    baseHp: 0,
+    size: 1,
+    clock: 0,
+    seen: Date.now(),
+    over: false,
+    firstKill: !(setup.boss && isBossDefeated(setup.boss.id)),
+  });
+  const [raidCancelled, setRaidCancelled] = useState(false);
+  useEffect(() => {
+    if (!group) return;
+    raid.result = null;
+    raid.hits.length = 0;
+    raid.states.clear();
+    raidAction(remoteBoss ? 'join' : 'open', { boss: setup.boss!.id });
+    // Sair da tela no meio: o líder encerra a luta de todos; um aliado só sai.
+    return () => raidAction(remoteBoss ? 'leave' : 'end');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Fim da luta em grupo. `null` = encerrada sem vencedor (o líder saiu ou a conexão caiu). */
+  const finishRaid = (win: boolean | null) => {
+    const r = raidRef.current;
+    if (r.over) return;
+    r.over = true;
+    setPaused(false); // o aviso de pausa não pode cobrir o resultado
+    if (win === null) return setRaidCancelled(true);
+    if (win) {
+      p2.health = 0;
+      p2.isKO = true;
+      p2.setState('ko');
+    }
+    endRound(win);
+  };
+  /** Só o líder decide; os outros recebem pelo host. */
+  const endRaid = (win: boolean) => {
+    raidAction('end', { win });
+    finishRaid(win);
+  };
+
+  /** Troca de estado com os outros aparelhos. Roda em todas as fases, antes da simulação. */
+  const stepRaid = (realDt: number) => {
+    const r = raidRef.current;
+    const me = myId();
+    const info = raid.info?.boss === setup.boss!.id ? raid.info : null;
+    if (!r.over) {
+      if (raid.result) finishRaid(raid.result.win);
+      else if (online.status !== 'on' || (info && info.leader === me && remoteBoss) || (info && !remoteBoss && info.leader !== me)) finishRaid(null);
+      else if (remoteBoss && Date.now() - r.seen > 8000) finishRaid(null);
+    }
+    if (info) {
+      for (const id of r.allies.keys()) if (!info.members.includes(id)) r.allies.delete(id);
+      for (const id of info.members) {
+        const st = id === me ? undefined : raid.states.get(id);
+        if (!st) continue;
+        let ally = r.allies.get(id);
+        if (!ally) r.allies.set(id, (ally = { f: createFighter(st.s.p.c, getLayoutAspect(st.s.p.c)), mem: createPuppet() }));
+        applyRemote(ally.f, st.s.p, ally.mem);
+        ally.f.name = online.peers.get(id)?.name ?? '';
+      }
+    }
+    if (remoteBoss) {
+      const lead = info ? raid.states.get(info.leader) : undefined;
+      if (lead?.s.boss && !r.over) {
+        r.seen = lead.at;
+        // o que o meu lutador tirou do boneco desde o último quadro vai para o chefe de verdade
+        if (r.hp !== null && p2.health < r.hp - 0.01) raidAction('hit', { dmg: r.hp - p2.health, st: newStatus(r.status, p2) });
+        applyRemote(p2, lead.s.boss, r.boss);
+        r.hp = p2.health;
+        r.status = { ...p2.status };
+        if (lead.s.t !== undefined && phaseRef.current === 'fight') roundTimerRef.current = lead.s.t;
+      }
+    } else {
+      if (!r.baseHp) r.baseHp = p2.maxHealth; // já com a escala do chefe aplicada
+      if (info && info.members.length > r.size && !p2.isKO) {
+        const extra = Math.round(r.baseHp * RAID_HP_PER_ALLY * (info.members.length - r.size));
+        r.size = info.members.length; // o chefe só fica mais forte: quem sai não devolve vida
+        p2.maxHealth += extra;
+        p2.health += extra;
+      }
+      for (const h of raid.hits.splice(0)) hurtBoss(p2, h.dmg, h.st);
+    }
+    r.clock += realDt;
+    if (r.clock >= 50) {
+      r.clock = 0;
+      sendRaidState({ p: packFighter(p1), ...(remoteBoss ? null : { boss: packFighter(p2), t: roundTimerRef.current }) });
+    }
+  };
+
   useGameLoop((realDt) => {
     if (paused) return;
+    if (raidCancelled) return;
+    if (group) stepRaid(realDt);
     // Relógio do juice: hit-stop e câmera lenta escalam o tempo do quadro (0 = congelado). Os efeitos de apresentação seguem em tempo real.
     const timeScale = timeRef.step(realDt);
     const dt = realDt * timeScale;
@@ -762,9 +867,10 @@ export function BattleScreen() {
       roundTimerRef.current -= dt;
       if (roundTimerRef.current <= 0) {
         roundTimerRef.current = 0;
-        timeUp();
+        if (!group) timeUp();
+        else if (!remoteBoss) endRaid(false);
         tick((n) => n + 1);
-        return;
+        if (!remoteBoss) return;
       }
       const newSeconds = Math.max(0, Math.ceil(roundTimerRef.current / 1000));
       if (newSeconds !== seconds) setSeconds(newSeconds);
@@ -827,8 +933,16 @@ export function BattleScreen() {
         }
       }
 
-      if (p2IsCpu) {
-        cpu.tick(p2, p1, dt, frameScale);
+      if (p2IsCpu && !remoteBoss) {
+        let prey = p1;
+        if (group) {
+          // o chefe persegue quem estiver de pé e vira para essa pessoa
+          const r = raidRef.current;
+          r.target = pickTarget(p2, [p1, ...[...r.allies.values()].map((a) => a.f)], r.target);
+          prey = r.target ?? p1;
+          if (prey !== p1 && p2.canAct()) p2.facing = prey.x + prey.drawWidth / 2 > p2.x + p2.drawWidth / 2 ? 1 : -1;
+        }
+        cpu.tick(p2, prey, dt, frameScale);
         // A CPU usa os itens sorteados dela: cura quando está baixa; bomba e buffs de vez em quando.
         if (loadoutMode && p2IsCpu) {
           cpuItemClock.current += dt;
@@ -852,7 +966,7 @@ export function BattleScreen() {
             }
           }
         }
-      } else {
+      } else if (!p2IsCpu) {
         if (held2.current.shield) p2.startShield();
         else p2.stopShield();
         if (p2.canAct()) {
@@ -865,13 +979,14 @@ export function BattleScreen() {
       }
 
       p1.update(dt, frameScale);
-      p2.update(dt, frameScale);
+      if (remoteBoss) p2.tickVisuals(dt);
+      else p2.update(dt, frameScale);
       clampArena(p1);
-      clampArena(p2);
-      resolveSeparation(p1, p2);
+      if (!remoteBoss) clampArena(p2);
+      if (!(group && p1.isKO)) resolveSeparation(p1, p2);
 
       // Boss phase 2 at 50% health: faster, harder, full energy, a short invulnerable roar.
-      if (p2.hasPhases && p2Key !== 'sea_beast' && p2.phase === 1 && !p2.isKO && p2.health <= p2.maxHealth * 0.5) {
+      if (!remoteBoss && p2.hasPhases && p2Key !== 'sea_beast' && p2.phase === 1 && !p2.isKO && p2.health <= p2.maxHealth * 0.5) {
         p2.enterPhase2();
         cpu.enrage();
         setBanner(`${p2.name}: ${t('boss_phase2')}`);
@@ -908,10 +1023,16 @@ export function BattleScreen() {
         noteDamage(battleDeathCause({ kind: setup.kind, opponentName: FIGHTER_NAME[p2Key] ?? String(p2Key), bossName: (setup.boss ?? setup.storyBoss)?.name, role: setup.storyBoss ? 'boss' : undefined, lastHurtBy: p1.lastHurtBy, region: p2Key === 'sea_beast' ? DIVE_SITES.abismo.name : undefined }));
       } else if (!p1.isKO) koNotedRef.current = false;
 
-      if (reviveEligible && p1.isKO && !p2.isKO && p2.roundsWon + 1 >= ROUNDS_TO_WIN) {
+      const alone = !group || (raid.info?.members.length ?? 1) < 2;
+      if (reviveEligible && alone && !remoteBoss && p1.isKO && !p2.isKO && p2.roundsWon + 1 >= ROUNDS_TO_WIN) {
         // Este nocaute perderia a luta: congela tudo e deixa o jogador escolher (reviver com diamantes ou aceitar a derrota).
         phaseRef.current = 'downed';
         setPhase('downed');
+      } else if (group) {
+        const r = raidRef.current;
+        const standing = (raid.info?.members ?? []).some((id) => id !== myId() && !r.allies.get(id)?.f.isKO);
+        if (!remoteBoss && p2.isKO) endRaid(true);
+        else if (!remoteBoss && p1.isKO && !standing) endRaid(false);
       } else if (p1.isKO || p2.isKO) {
         endRound();
       }
@@ -980,7 +1101,8 @@ export function BattleScreen() {
             questRewardGrantedRef.current = true;
             playSfx('levelup');
             haptic('success');
-            setGranted(grantVictory(setup, Math.max(0.01, p1.health / p1.maxHealth), !tookDamage.current));
+            const prize = group ? { ...setup, firstKill: raidRef.current.firstKill } : setup;
+            setGranted(grantVictory(prize, Math.max(0.01, p1.health / p1.maxHealth), !tookDamage.current));
           } else if (setup.kind === 'tower' && p1.roundsWon <= p2.roundsWon && !towerEndedRef.current) {
             towerEndedRef.current = true;
             endRun(getSession()?.name ?? 'Dogge', getLevel());
@@ -1146,7 +1268,8 @@ export function BattleScreen() {
     setPhase('fight');
   };
   const handleDeclineDeath = () => {
-    endRound();
+    if (group) endRaid(false);
+    else endRound();
   };
   /** Como/por quem o jogador morreu (aviso contextual); null = sem informação. */
   const deathText = describeDeath(lastDamageCause(), t);
@@ -1244,6 +1367,17 @@ export function BattleScreen() {
         {vt < 0 && [p1, p2].map((f, i) => (
           <FighterShadow key={i} cx={f.x + f.drawWidth / 2} feetY={f.y + f.getReferenceHeight()} groundY={groundFeetY} bodyWidth={f.drawWidth * 0.8} />
         ))}
+        {group && [...raidRef.current.allies].map(([id, a]) => (
+          <View key={id} testID={`raid-ally-${a.f.name}`} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: a.f.isKO ? 0.45 : 0.9 }]}>
+            <FighterSprite fighter={a.f} />
+            <View style={{ position: 'absolute', left: a.f.x, top: a.f.y - 34, width: a.f.drawWidth, alignItems: 'center' }}>
+              <Text style={styles.allyName} numberOfLines={1}>{a.f.name}</Text>
+              <View style={styles.allyBar}>
+                <View style={{ height: '100%', width: `${Math.max(0, Math.min(1, a.f.health / a.f.maxHealth)) * 100}%`, backgroundColor: '#2ecc71' }} />
+              </View>
+            </View>
+          </View>
+        ))}
         <FighterSprite fighter={p1} withGear victory={champion === p1 ? vFlip : null} charge={chargePoseOf(p1, jClock, jo)} />
         {(!cine || cine.visible) && <FighterSprite fighter={p2} victory={champion === p2 ? vFlip : null} charge={cine ? { lift: cine.lift, shiftX: 0, scaleX: cine.scaleX, scaleY: cine.scaleY } : chargePoseOf(p2, jClock, jo)} />}
         {vt >= 0 && <VictoryFrontLayer t={vt} light={settings.lightMode} cx={vCx} cy={vCy} size={champion.getReferenceHeight() * 0.9} arenaW={ARENA_W} arenaH={ARENA_H} />}
@@ -1313,6 +1447,12 @@ export function BattleScreen() {
         </View>}
         </View>
 
+        {group && vt < 0 && phase !== 'matchEnd' && (
+          <View pointerEvents="none" style={[styles.centerWrap, { top: 96 }]}>
+            <Text style={styles.allyName} testID="raid-count">{t('raid_group').replace('{n}', String(raid.info?.members.length ?? 1)).replace('{max}', String(RAID_MAX))}</Text>
+            {p1.isKO && phase === 'fight' && <Text style={[styles.allyName, { color: '#ff8a80' }]}>{t('raid_down')}</Text>}
+          </View>
+        )}
         {banner && vt < 0 && (
           <View pointerEvents="none" style={[styles.centerWrap, { top: 150 }]}>
             <Text style={[styles.centerText, styles.centerTextRed, { fontSize: banner.length > 34 ? 24 : 38 }]}>{banner}</Text>
@@ -1398,7 +1538,7 @@ export function BattleScreen() {
         </View>
       )}
 
-      {(phase === 'fight' || phase === 'intro') && !paused && <PauseButton onPress={() => setPaused(true)} offset={BATTLE_PAUSE_OFFSET} />}
+      {(phase === 'fight' || phase === 'intro') && !pauseMenu && <PauseButton onPress={() => setPaused(true)} offset={BATTLE_PAUSE_OFFSET} />}
 
       {phase === 'downed' && (
         <DefeatOverlay
@@ -1412,6 +1552,13 @@ export function BattleScreen() {
           onRevived={handleRevived}
           onDecline={handleDeclineDeath}
         />
+      )}
+
+      {raidCancelled && (
+        <View style={styles.overlay} testID="raid-cancelled">
+          <Text style={styles.overlayTitle}>{t('raid_cancelled')}</Text>
+          <MenuButton label={t('battle_continue')} onPress={() => router.back()} />
+        </View>
       )}
 
       {phase === 'matchEnd' && !replaying && (
@@ -1518,9 +1665,9 @@ export function BattleScreen() {
       {isTraining && phase !== 'matchEnd' && !paused && <TrainingPanel log={trainingRef} t={t} onReset={() => { trainingRef.reset(); tick((n) => n + 1); }} />}
       {replaying && <ReplayOverlay label={t('replay_label')} skipLabel={t('replay_skip')} onSkip={endReplay} />}
 
-      {paused && (
+      {pauseMenu && (
         <View style={styles.overlay}>
-          <Text style={styles.overlayTitle}>{t('battle_paused')}</Text>
+          <Text style={styles.overlayTitle}>{t(group ? 'raid_menu' : 'battle_paused')}</Text>
           <MenuButton
             label={t('battle_continue')}
             onPress={() => {
@@ -1532,7 +1679,7 @@ export function BattleScreen() {
         </View>
       )}
 
-      {phase !== 'matchEnd' && !paused && !cine && (
+      {phase !== 'matchEnd' && !raidCancelled && !pauseMenu && !cine && (
         // Same two components world/story mode uses, not a look-alike copy
         // - see docs/AUDIT.md ("deixe igual do modo história"). P2's old
         // same-device controls (side="right") don't render any more:
@@ -1717,7 +1864,7 @@ function HealthBlock({ fighter, align, shown, barShake = 0, ultGlow }: { fighter
         {fighter.hasPhases && fighter.phase >= 2 && <GameIcon name="fire" size={16} />}
       </View>
       <View style={styles.barTrack}>
-        <View style={[styles.barFill, { width: `${shown * 100}%`, backgroundColor: healthColor, alignSelf: align === 'left' ? 'flex-start' : 'flex-end' }]} />
+        <View testID={`fight-hp-${align}`} style={[styles.barFill, { width: `${shown * 100}%`, backgroundColor: healthColor, alignSelf: align === 'left' ? 'flex-start' : 'flex-end' }]} />
         {fighter.hasPhases && <View style={styles.phaseTick} />}
       </View>
       {active.length > 0 && (
@@ -1763,6 +1910,8 @@ const styles = StyleSheet.create({
   itemToastText: { color: '#FFD700', fontWeight: '800', fontSize: 14 },
   root: { flex: 1, backgroundColor: '#000' },
   arena: { position: 'absolute', left: 0, top: 0 },
+  allyName: { color: '#fff', fontSize: 16, fontWeight: '800', textShadowColor: '#000', textShadowRadius: 4 },
+  allyBar: { width: 90, height: 6, backgroundColor: 'rgba(0,0,0,0.7)' },
   cinePanel: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   bossDown: { color: '#ff5a4a', fontSize: 16, fontWeight: '900', letterSpacing: 3, marginBottom: 4 },
   arenaBg: { position: 'absolute', left: 0, top: 0, width: ARENA_W, height: ARENA_H },

@@ -57,7 +57,10 @@ Faça o bloco A em cada uma das três redes:
 **B. Jogo (basta em uma rede)**
 - [ ] Inimigos iguais nos dois; os dois causam dano.
 - [ ] Convidado ganha moeda/XP/item, sai, volta: o progresso continua.
-- [ ] Chefe derrotado junto conta para o host.
+- [ ] Chefe em grupo: os dois no mundo do host, um desafia um chefe do mapa e o outro toca em **SIM** no convite. Aparece "Grupo: 2/5".
+- [ ] O golpe de quem entrou tira vida do chefe; na vitória os dois recebem prêmio e o chefe conta como vencido no host.
+- [ ] Quem desafiou sai pelo menu (**VOLTAR AO MUNDO**): o outro recebe o aviso de luta cancelada.
+- [ ] Com 3 a 5 celulares (se tiver): a luta continua fluida e os aliados aparecem com nome e vida.
 - [ ] PvP: os dois desligam o modo seguro e trocam golpes.
 - [ ] Batalha em sala (convite, aceitar, pronto).
 

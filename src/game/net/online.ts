@@ -10,7 +10,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getGuest, setGuest, type Guest } from './guestStore';
 import { duel, enableSafe, inReach, isSafe, onDuel, queueHit, resetDuel } from './pvp';
 import { createDuels, type DuelOp } from './duels';
+import { createRaids, onRaid, onRaidState, resetRaid, type RaidData, type RaidOp, type RaidState } from './raid';
 let duels: ReturnType<typeof createDuels> | null = null;
+let raids: ReturnType<typeof createRaids> | null = null;
+// Host: entrega a posição de um participante aos outros.
+let relayState: (from: string, s: RaidState) => void = () => {};
 import { getPlayerStateSnapshot } from '@/game/state/playerState';
 
 const API = process.env.EXPO_PUBLIC_API_URL || 'https://server-meme-fighter.vercel.app';
@@ -43,7 +47,7 @@ async function identity() {
 }
 let me = { name: '', char: '', x: 0, y: 0, here: false, info: undefined as Info | undefined };
 let timers: ReturnType<typeof setInterval>[] = [];
-let conns: any[] = [];
+let conns: any[] & { fast?: any } = [];
 let hostKey = '';
 let session = 0;
 // Mundo da sala: preso ao primeiro pedido, para progresso de um mundo nunca cair em outro.
@@ -170,6 +174,17 @@ export function duelAction(op: DuelOp, other: string = id) {
   changed();
 }
 
+/** Chefe em grupo: abrir, entrar, sair, golpear e encerrar. Quem decide é o host. */
+export function raidAction(op: RaidOp, data: RaidData = {}) {
+  if (online.isHost) raids?.handle(id, op, data);
+  else reliable(toPeers[0], { k: 'raid', op, data });
+}
+/** Meu lutador (e o chefe, se sou o líder), pelo canal rápido. */
+export function sendRaidState(s: RaidState) {
+  if (online.isHost) relayState(id, s);
+  else send(conns.fast, { k: 'r', s });
+}
+
 /** Inimigos compartilhados: golpes vão a todos; o host manda as posições. */
 export const coop = { hits: [] as { id: number; dmg: number; by: string }[], enemies: [] as number[][], at: 0, out: [] as number[][], outAt: 0 };
 export function sendEnemyHit(eid: number, dmg: number) {
@@ -195,6 +210,9 @@ export function leave(error = '') {
   coop.hits = [];
   coop.at = 0;
   duels = null;
+  raids = null;
+  relayState = () => {};
+  resetRaid();
   toPeers = [];
   online.peers.clear();
   Object.assign(online, { status: error ? 'error' : 'off', error, code: '', isHost: false });
@@ -223,6 +241,7 @@ export async function hostRoom(name: string) {
       guests.delete(pid);
       core.leave(pid);
       duels?.drop(pid);
+      raids?.drop(pid);
       online.peers.delete(pid);
       changed();
     };
@@ -241,6 +260,8 @@ export async function hostRoom(name: string) {
             send(channel, { k: 'welcome' });
             toPeers = [...toPeers.filter((c) => c !== (old as any)?.safe), channel];
             (guests.get(pid) as any).safe = channel;
+            const now = raids?.current();
+            if (now) reliable(channel, { k: 'raid', e: { ev: 'info', info: now } });
           }
           const g = guests.get(pid);
           if (!g || g.pc !== pc) return;
@@ -256,6 +277,8 @@ export async function hostRoom(name: string) {
           if (m.k === 'me' && data.length < 20000 && m.state && typeof m.state.coins === 'number') pending.set(pid, { secret: g.key, state: m.state, pos: m.pos ?? null });
           if (m.k === 'hit') relayHit(pid, String(m.to), Number(m.dmg));
           if (m.k === 'duel') duels?.handle(pid, m.op, String(m.other));
+          if (m.k === 'raid') raids?.handle(pid, m.op, m.data ?? {});
+          if (m.k === 'r' && m.s?.p) relayState(pid, m.s);
           if (m.k === 'p') {
             g.fast = channel;
             Object.assign(g, { char: String(m.char), x: Number(m.x) || 0, y: Number(m.y) || 0, here: !!m.here, info: m.info });
@@ -275,6 +298,12 @@ export async function hostRoom(name: string) {
       (p) => !!(p === id ? me : guests.get(p))?.here,
     );
     timers.push(setInterval(() => duels?.tick(), 1000));
+    raids = createRaids(
+      (to, e) => (to === id ? (onRaid(e), changed()) : reliable((guests.get(to) as any)?.safe, { k: 'raid', e })),
+      () => [id, ...guests.keys()],
+    );
+    relayState = (from, s) =>
+      raids?.peers(from).forEach((to) => (to === id ? onRaidState(from, s) : send(guests.get(to)?.fast, { k: 'r', from, s })));
     const lastHit = new Map<string, number>();
     relayHit = (from, to, dmg) => {
       const at = (p: string) => (p === id ? me : guests.get(p));
@@ -338,6 +367,7 @@ export async function joinRoom(code: string, name: string, again = false) {
     conns.push(pc);
     const safe = pc.createDataChannel('a');
     const fast = pc.createDataChannel('p', { ordered: false, maxRetransmits: 0 });
+    conns.fast = fast;
     let last = Date.now();
     safe.onopen = () => send(safe, { k: 'hello', id, secret, name });
     safe.onmessage = ({ data }: any) => {
@@ -347,6 +377,7 @@ export async function joinRoom(code: string, name: string, again = false) {
       if (m.k === 'hit') return queueHit(m.dmg, !!m.duel);
       if (m.k === 'duel') return void (onDuel(m.e, id), changed());
       if (m.k === 'world') return onWorld?.(m.data ?? null);
+      if (m.k === 'raid') return void (onRaid(m.e), changed());
       if (m.k === 'flags') return void (inbox = [m]);
       toPeers = [safe];
       retries = 0;
@@ -359,6 +390,7 @@ export async function joinRoom(code: string, name: string, again = false) {
       last = Date.now();
       const msg = JSON.parse(data);
       if (msg.k === 'pong') return void (online.ping = Date.now() - msg.t);
+      if (msg.k === 'r') return onRaidState(msg.from, msg.s);
       const { players, en } = msg;
       if (en) Object.assign(coop, { enemies: en, at: Date.now() });
       players.forEach((p: any) => upsert(p.id, p.name, p.char, p.x, p.y, p.here, !!p.h, p.info));
