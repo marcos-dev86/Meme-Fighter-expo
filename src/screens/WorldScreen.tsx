@@ -58,7 +58,7 @@ import { type IslandId } from '@/game/state/islandState';
 import { BuildingSprite } from '@/game/world/BuildingSprite';
 import { TowerSprite } from '@/game/world/TowerSprite';
 import { SceneryLayer } from '@/game/world/SceneryLayer';
-import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites } from '@/game/cosmetics/CosmeticLayers';
+import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { useCosmetics } from '@/game/state/cosmeticsState';
 import { OutdoorNpcs } from '@/game/world/OutdoorNpcs';
 import { BossMarkers } from '@/game/world/BossMarkers';
@@ -83,7 +83,7 @@ import { groundFromTile, setLevelUpGround, setLevelUpInfo } from '@/game/story/l
 import { createFighter, Fighter } from '@/game/battle/Fighter';
 import { FAINT_HP, getStoryHp, setStoryHp } from '@/game/state/healthState';
 import { applyArmorRegen } from '@/game/items/armor';
-import { getLayoutAspect, hasPose, SPRITE_ASPECTS, walkFrames } from '@/game/battle/sprites';
+import { bodyFrame, getLayoutAspect, hasPose, walkFrames } from '@/game/battle/sprites';
 import { getHandAnchor } from '@/game/battle/handAnchors';
 import { rollHit } from '@/game/battle/damageRoll';
 import { getGear, isGear } from '@/game/items/gear';
@@ -1410,17 +1410,16 @@ export function WorldScreen() {
   const worldChar = getStoryCharacter(getStoryCharacterId()).fighter;
   const { equipped: cosEq } = useCosmetics();
   const wears = canWearCosmetics(worldChar);
-  useEffect(() => {
-    preloadBodySprites(worldChar, wears ? cosEq.skin : null);
-  }, [worldChar, wears, cosEq.skin]);
   const poseKey = attacking ? (attacking === 'ultimate' ? 'dash' : attacking) : charging && hasPose(worldChar, 'charge') ? 'charge' : playerState === 'walking' ? `walk${frameIndex + 1}` : 'idle';
-  const sprite = getBodySprite(worldChar, poseKey, wears ? cosEq.skin : null, !!wears);
+  const plain = usesOriginalArt(worldChar, cosEq, true);
+  useEffect(() => {
+    preloadBodySprites(worldChar, wears ? cosEq.skin : null, plain);
+  }, [worldChar, wears, cosEq.skin, plain]);
+  const sprite = getBodySprite(worldChar, poseKey, wears ? cosEq.skin : null, plain);
   const BOX_W = PLAYER_SIZE.x * 1.9;
   const BOX_H = PLAYER_SIZE.y * 1.7;
-  const poseAspect = SPRITE_ASPECTS[worldChar][poseKey] ?? 1;
-  const poseW = poseAspect > BOX_W / BOX_H ? BOX_W : BOX_H * poseAspect;
-  const poseH = poseAspect > BOX_W / BOX_H ? BOX_W / poseAspect : BOX_H;
-  const poseBox = { left: (PLAYER_SIZE.x - BOX_W) / 2 + (BOX_W - poseW) / 2, top: PLAYER_SIZE.y - BOX_H + (BOX_H - poseH) / 2, width: poseW, height: poseH };
+  const { width: poseW, height: poseH } = bodyFrame(worldChar, poseKey, BOX_W, BOX_H, plain);
+  const poseBox = { left: (PLAYER_SIZE.x - poseW) / 2, top: PLAYER_SIZE.y - poseH, width: poseW, height: poseH };
   const faceDir: 1 | -1 = facing === 'left' ? -1 : 1;
 
   // Held weapon / shield, pinned to the hand of the sprite frame being shown.
@@ -1566,7 +1565,7 @@ export function WorldScreen() {
             <Image
               source={sprite}
               resizeMode="contain"
-              style={[styles.sprite, { width: PLAYER_SIZE.x * 1.9, height: PLAYER_SIZE.y * 1.7, opacity: hurt ? 0.55 : 1 }, facing === 'left' && styles.flip]}
+              style={[styles.sprite, { left: poseBox.left, width: poseW, height: poseH, opacity: hurt ? 0.55 : 1 }, facing === 'left' && styles.flip]}
             />
             {wears && <HatLayer characterKey={worldChar} poseKey={poseKey} box={poseBox} dir={faceDir} cosmeticId={cosEq.hat} />}
             {heldGear}

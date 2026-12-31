@@ -12,8 +12,8 @@ import { ShopSign } from './ShopSign';
 import { useDirectionalInput } from '@/game/input/useDirectionalInput';
 import type { Direction, MapDef, TileType } from '@/types/game';
 import { MenuButton } from '@/game/menu/MenuButton';
-import { SPRITE_ASPECTS, walkFrames } from '@/game/battle/sprites';
-import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites } from '@/game/cosmetics/CosmeticLayers';
+import { walkFrames, bodyFrame } from '@/game/battle/sprites';
+import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { useCosmetics } from '@/game/state/cosmeticsState';
 import { getStoryCharacterId, onQuestNotice, refreshMissions, reportTalk } from '@/game/state/questState';
 import { hasFlag, setFlag } from '@/game/state/storyFlags';
@@ -335,12 +335,9 @@ export function CasinoInterior({ onExit }: Props) {
   }
 
   const bodyPose = moving ? `walk${frameIndex + 1}` : 'idle';
-  const bodyAspect = SPRITE_ASPECTS[bodyChar]?.[bodyPose] ?? 1;
-  const BODY_BOX_W = PLAYER_SIZE.x * 1.9;
-  const BODY_BOX_H = PLAYER_SIZE.y * 1.7;
-  const bodyW = bodyAspect > BODY_BOX_W / BODY_BOX_H ? BODY_BOX_W : BODY_BOX_H * bodyAspect;
-  const bodyH = bodyAspect > BODY_BOX_W / BODY_BOX_H ? BODY_BOX_W / bodyAspect : BODY_BOX_H;
-  const bodyBox = { left: (PLAYER_SIZE.x - BODY_BOX_W) / 2 + (BODY_BOX_W - bodyW) / 2, top: PLAYER_SIZE.y - BODY_BOX_H + (BODY_BOX_H - bodyH) / 2, width: bodyW, height: bodyH };
+  const plain = usesOriginalArt(bodyChar, cosEq);
+  const { width: bodyW, height: bodyH } = bodyFrame(bodyChar, bodyPose, PLAYER_SIZE.x * 1.9, PLAYER_SIZE.y * 1.7, plain);
+  const bodyBox = { left: (PLAYER_SIZE.x - bodyW) / 2, top: PLAYER_SIZE.y - bodyH, width: bodyW, height: bodyH };
   const bodyDir: 1 | -1 = facing === 'left' ? -1 : 1;
 
   const talkNpc = dialogueIdx !== null ? NPCS[def.npcs[dialogueIdx].npcId] : null;
@@ -409,9 +406,9 @@ export function CasinoInterior({ onExit }: Props) {
       <Animated.View style={[styles.player, playerStyle]}>
         {wears && <CapeLayer characterKey={bodyChar} poseKey={bodyPose} box={bodyBox} dir={bodyDir} cosmeticId={cosEq.cape} />}
         <Image
-          source={getBodySprite(bodyChar, bodyPose, wears ? cosEq.skin : null)}
+          source={getBodySprite(bodyChar, bodyPose, wears ? cosEq.skin : null, plain)}
           resizeMode="contain"
-          style={[{ position: 'absolute', bottom: 0, left: (PLAYER_SIZE.x - PLAYER_SIZE.x * 1.9) / 2, width: PLAYER_SIZE.x * 1.9, height: PLAYER_SIZE.y * 1.7 }, facing === 'left' && styles.flip]}
+          style={[{ position: 'absolute', bottom: 0, left: bodyBox.left, width: bodyW, height: bodyH }, facing === 'left' && styles.flip]}
         />
         {wears && <HatLayer characterKey={bodyChar} poseKey={bodyPose} box={bodyBox} dir={bodyDir} cosmeticId={cosEq.hat} />}
       </Animated.View>

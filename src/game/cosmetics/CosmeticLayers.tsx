@@ -7,6 +7,7 @@ import { ICON_SOURCES } from '@/game/ui/iconRegistry';
 import { canWearCosmetics, getCosmeticAnchors } from './anchors';
 import { COSMETIC_BY_ID, skinFolder } from './cosmeticDefs';
 import { getEquipped, type Equipped } from '@/game/state/cosmeticsState';
+import { getGear } from '@/game/items/gear';
 
 /** Retângulo (em px) em que a imagem da pose está desenhada, dentro do contêiner do personagem. */
 export interface PoseBox {
@@ -83,17 +84,27 @@ export function HatLayer({ characterKey, poseKey, box, dir, cosmeticId }: LayerP
 
 export { canWearCosmetics };
 
-const BODY_POSES = ['idle', 'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'dash', 'flash', 'strong'];
+/**
+ * Dogge e Gadigago só usam a arte original quando há algo preso ao corpo (skin, chapéu, capa e, com `holds`,
+ * arma ou escudo), porque os pontos de encaixe foram medidos nela. Sem nada, valem os quadros novos.
+ */
+export function usesOriginalArt(characterKey: string, worn: Equipped = getEquipped(), holds = false): boolean {
+  if (!canWearCosmetics(characterKey)) return false;
+  const gear = holds ? getGear() : null;
+  return !!(worn.skin || worn.hat || worn.cape || gear?.weapon || gear?.shield);
+}
+
+const BODY_POSES = ['idle', 'walk1', 'walk2', 'walk3', 'walk4', 'walk5', 'walk6', 'walk7', 'walk8', 'walk9', 'walk10', 'dash', 'flash', 'strong', 'charge'];
 const preloaded = new Set<string>();
 /**
  * Na web uma imagem só carrega quando aparece pela primeira vez, e o corpo piscava ao trocar de pose ou de skin.
  * Aqui carregamos todas as poses antes. No celular os sprites já vêm no pacote, então não faz nada.
  */
-export function preloadBodySprites(characterKey: string, skinId: string | null) {
+export function preloadBodySprites(characterKey: string, skinId: string | null, plain = false) {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   try {
     for (const pose of BODY_POSES) {
-      const mod = getBodySprite(characterKey, pose, skinId);
+      const mod = getBodySprite(characterKey, pose, skinId, plain);
       if (typeof mod !== 'number' && typeof mod !== 'object') continue;
       const uri = Asset.fromModule(mod as number).uri;
       if (!uri || preloaded.has(uri)) continue;
@@ -112,7 +123,8 @@ export function preloadBodySprites(characterKey: string, skinId: string | null) 
  */
 export function CosmeticPreview({ characterKey, height = 150, override }: { characterKey: string; height?: number; override?: Partial<Equipped> }) {
   const eq = { ...getEquipped(), ...override };
-  const aspect = SPRITE_ASPECTS[characterKey as keyof typeof SPRITE_ASPECTS]?.idle ?? 0.8;
+  const plain = usesOriginalArt(characterKey, eq as Equipped);
+  const aspect = plain ? originalSprite(characterKey as never, 'idle').aspect : SPRITE_ASPECTS[characterKey as keyof typeof SPRITE_ASPECTS]?.idle ?? 0.8;
   const w = height * aspect;
   const boxW = height * 1.5;
   const box: PoseBox = { left: (boxW - w) / 2, top: height * 0.22, width: w, height };
@@ -120,7 +132,7 @@ export function CosmeticPreview({ characterKey, height = 150, override }: { char
   return (
     <View style={{ width: boxW, height: height * 1.22 }}>
       {wears && <CapeLayer characterKey={characterKey} poseKey="idle" box={box} dir={1} cosmeticId={eq.cape} />}
-      <Image source={getBodySprite(characterKey, 'idle', wears ? eq.skin : null)} resizeMode="stretch" style={{ position: 'absolute', left: box.left, top: box.top, width: w, height }} />
+      <Image source={getBodySprite(characterKey, 'idle', wears ? eq.skin : null, plain)} resizeMode="stretch" style={{ position: 'absolute', left: box.left, top: box.top, width: w, height }} />
       {wears && <HatLayer characterKey={characterKey} poseKey="idle" box={box} dir={1} cosmeticId={eq.hat} />}
     </View>
   );

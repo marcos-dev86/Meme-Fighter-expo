@@ -59,7 +59,7 @@ import { setBattleOpen, setGamePaused } from '@/game/state/pauseState';
 import { captureBattleAmbience } from '@/game/battle/battleContext';
 import { LoadoutMenu } from '@/game/battle/LoadoutMenu';
 import { decodeItems } from '@/game/battle/versusLoadout';
-import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites } from '@/game/cosmetics/CosmeticLayers';
+import { CapeLayer, HatLayer, getBodySprite, preloadBodySprites, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { getEquipped } from '@/game/state/cosmeticsState';
 import { BattleSkyOverlay } from '@/game/battle/BattleSkyOverlay';
 import { WeatherLayer } from '@/game/world/WeatherLayer';
@@ -1578,7 +1578,7 @@ function chargePoseOf(f: Fighter, tMs: number, o: JuiceOpts): PoseFrame {
 function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fighter: Fighter; withGear?: boolean; victory?: FlipFrame | null; charge?: PoseFrame }) {
   const poseKey = resolvePose(fighter.characterKey, fighter.currentSpriteKey);
   // Cosméticos (só o jogador, p1): skin troca o sprite; capa fica atrás e chapéu por cima.
-  const cos = withGear && canWearCosmetics(fighter.characterKey) ? getEquipped() : null;
+  const cos = withGear && usesOriginalArt(fighter.characterKey, getEquipped(), true) ? getEquipped() : null;
   const skinId = cos ? cos.skin : null;
   useEffect(() => {
     if (cos) preloadBodySprites(fighter.characterKey, skinId);

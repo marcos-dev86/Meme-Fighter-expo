@@ -5,9 +5,9 @@ import Animated, { Easing, cancelAnimation, useAnimatedStyle, useSharedValue, wi
 import { getAccount } from '@/game/account/accountState';
 import { playMusic, getPlayingMusic, playSfx, setAmbient, stopAmbients } from '@/game/audio/audioManager';
 import type { AmbientKey, MusicKey, SfxKey } from '@/game/audio/audioAssets';
-import { SPRITE_ASPECTS, getSprite, walkFrames } from '@/game/battle/sprites';
+import { SPRITE_ASPECTS, getSprite, walkFrames, originalSprite } from '@/game/battle/sprites';
 import { SpriteEffect, type EffectName } from '@/game/battle/SpriteEffect';
-import { CapeLayer, HatLayer, getBodySprite, type PoseBox } from '@/game/cosmetics/CosmeticLayers';
+import { CapeLayer, HatLayer, getBodySprite, type PoseBox, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { canWearCosmetics } from '@/game/cosmetics/anchors';
 import { skinFolder } from '@/game/cosmetics/cosmeticDefs';
 import { SKIN_SPRITES_V2 } from '@/game/cosmetics/wearV2';
@@ -423,7 +423,8 @@ function FighterActor({ a, width, height, entering, clock, startRef }: ActorProp
   // se a skin não tem essa pose, usa a parada (assim a skin e o chapéu nunca ficam em desacordo com o corpo)
   const pose = skin && !SKIN_SPRITES_V2[a.char]?.[skinFolder(skin)]?.[wanted] ? 'idle' : wanted;
   const aspects = SPRITE_ASPECTS[a.char as keyof typeof SPRITE_ASPECTS];
-  const aspect = aspects?.[pose] ?? aspects?.idle ?? 0.8;
+  const plain = wears && usesOriginalArt(a.char, eq);
+  const aspect = plain ? originalSprite(a.char as never, pose).aspect : aspects?.[pose] ?? aspects?.idle ?? 0.8;
   const h = a.h * height;
   const w = h * aspect;
   const boxW = h * 1.5;
@@ -436,7 +437,7 @@ function FighterActor({ a, width, height, entering, clock, startRef }: ActorProp
     return (
       <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: boxW, height: h * 1.22 }, style]}>
         <CapeLayer characterKey={a.char} poseKey={pose} box={box} dir={dir} cosmeticId={eq.cape} />
-        <Image source={getBodySprite(a.char, pose, skin)} resizeMode="stretch" style={{ position: 'absolute', left: box.left, top: box.top, width: w, height: h, transform: [{ scaleX: dir }] }} />
+        <Image source={getBodySprite(a.char, pose, skin, plain)} resizeMode="stretch" style={{ position: 'absolute', left: box.left, top: box.top, width: w, height: h, transform: [{ scaleX: dir }] }} />
         <HatLayer characterKey={a.char} poseKey={pose} box={box} dir={dir} cosmeticId={eq.hat} />
       </Animated.View>
     );

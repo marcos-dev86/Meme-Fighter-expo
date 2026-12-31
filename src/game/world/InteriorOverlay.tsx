@@ -16,8 +16,8 @@ import { NPCS } from './npcs';
 import { npcFor } from '@/game/story/npcOverrides';
 import { CharacterMarker } from './CharacterMarker';
 import { NpcSprite } from './NpcSprite';
-import { getIdleAspect, getSprite, SPRITE_ASPECTS, walkFrames } from '@/game/battle/sprites';
-import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites } from '@/game/cosmetics/CosmeticLayers';
+import { getIdleAspect, getSprite, walkFrames, bodyFrame } from '@/game/battle/sprites';
+import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { useCosmetics } from '@/game/state/cosmeticsState';
 import { getStoryCharacterId } from '@/game/state/questState';
 import { getStoryCharacter } from '@/game/story/characters';
@@ -543,12 +543,9 @@ export function InteriorOverlay({ buildingId, onExit }: Props) {
 
   // pose do corpo e a caixa em que a imagem é desenhada (ancora capa e chapéu)
   const bodyPose = moving ? `walk${frameIndex + 1}` : 'idle';
-  const bodyAspect = SPRITE_ASPECTS[bodyChar]?.[bodyPose] ?? 1;
-  const BODY_BOX_W = PLAYER_SIZE.x * 1.9;
-  const BODY_BOX_H = PLAYER_SIZE.y * 1.7;
-  const bodyW = bodyAspect > BODY_BOX_W / BODY_BOX_H ? BODY_BOX_W : BODY_BOX_H * bodyAspect;
-  const bodyH = bodyAspect > BODY_BOX_W / BODY_BOX_H ? BODY_BOX_W / bodyAspect : BODY_BOX_H;
-  const bodyBox = { left: (PLAYER_SIZE.x - BODY_BOX_W) / 2 + (BODY_BOX_W - bodyW) / 2, top: PLAYER_SIZE.y - BODY_BOX_H + (BODY_BOX_H - bodyH) / 2, width: bodyW, height: bodyH };
+  const plain = usesOriginalArt(bodyChar, cosEq);
+  const { width: bodyW, height: bodyH } = bodyFrame(bodyChar, bodyPose, PLAYER_SIZE.x * 1.9, PLAYER_SIZE.y * 1.7, plain);
+  const bodyBox = { left: (PLAYER_SIZE.x - bodyW) / 2, top: PLAYER_SIZE.y - bodyH, width: bodyW, height: bodyH };
 
   return (
     <View style={styles.root}>
@@ -603,9 +600,9 @@ export function InteriorOverlay({ buildingId, onExit }: Props) {
         <Animated.View style={[styles.player, playerStyle]}>
           {wears && <CapeLayer characterKey={bodyChar} poseKey={bodyPose} box={bodyBox} dir={bodyDir} cosmeticId={cosEq.cape} />}
           <Image
-            source={getBodySprite(bodyChar, bodyPose, wears ? cosEq.skin : null)}
+            source={getBodySprite(bodyChar, bodyPose, wears ? cosEq.skin : null, plain)}
             resizeMode="contain"
-            style={[{ position: 'absolute', bottom: 0, left: (PLAYER_SIZE.x - PLAYER_SIZE.x * 1.9) / 2, width: PLAYER_SIZE.x * 1.9, height: PLAYER_SIZE.y * 1.7 }, facing === 'left' && styles.flip]}
+            style={[{ position: 'absolute', bottom: 0, left: bodyBox.left, width: bodyW, height: bodyH }, facing === 'left' && styles.flip]}
           />
           {wears && <HatLayer characterKey={bodyChar} poseKey={bodyPose} box={bodyBox} dir={bodyDir} cosmeticId={cosEq.hat} />}
         </Animated.View>

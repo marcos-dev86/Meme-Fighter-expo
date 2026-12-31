@@ -2,7 +2,7 @@
 /** Outros jogadores dentro da cena. Redesenha só a si mesmo, nunca a tela do mundo. */
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import { getSprite, walkFrames } from '@/game/battle/sprites';
+import { bodyFrame, getSprite, walkFrames } from '@/game/battle/sprites';
 import { getStoryCharacter } from '@/game/story/characters';
 import { interpolate } from '@/game/net/hostCore';
 import { useI18n } from '@/game/i18n/i18n';
@@ -60,11 +60,12 @@ export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; 
         const fighter = getStoryCharacter(p.char).fighter;
         const frames = walkFrames(fighter);
         const pose = now - moved < 200 ? frames[Math.floor(now / 150) % frames.length] : 'idle';
+        const size = bodyFrame(fighter, pose, 57, 71.4); // mesma conta do jogador local
         return (
           <Fragment key={p.id}>
           <Tag name={p.name} info={p.info} x={pos.x} y={pos.y} />
           <View testID="remote-player" pointerEvents="none" style={{ position: 'absolute', left: pos.x, top: pos.y, width: 30, height: 42, alignItems: 'center', zIndex: 6 }}>
-            <Image source={getSprite(fighter, pose)} resizeMode="contain" style={{ position: 'absolute', bottom: 0, width: 57, height: 71, transform: [{ scaleX: left ? -1 : 1 }] }} />
+            <Image source={getSprite(fighter, pose)} resizeMode="contain" style={{ position: 'absolute', bottom: 0, left: (30 - size.width) / 2, width: size.width, height: size.height, transform: [{ scaleX: left ? -1 : 1 }] }} />
           </View>
           </Fragment>
         );

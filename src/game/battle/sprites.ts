@@ -91,6 +91,19 @@ export function getSprite(character: CharacterKey, poseKey: string): number {
   return SOURCES[character][resolvePose(character, poseKey)];
 }
 
+/**
+ * Tamanho do corpo FORA da luta (mundo, interiores, mergulho e jogadores remotos). A escala é a mesma em todos os
+ * quadros: o parado cabe na caixa e os outros acompanham, sem encolher para caber na largura. Ancorar pela base.
+ * `plain` = quadros originais (com cosméticos no mundo).
+ */
+export function bodyFrame(character: CharacterKey, pose: string, boxW: number, boxH: number, plain = false) {
+  const art = plain ? originalSprite(character, pose) : null;
+  const key = resolvePose(character, pose);
+  const idleHeight = Math.min(boxH, boxW / getIdleAspect(character)); // igual com e sem cosméticos
+  const height = idleHeight * (art ? 1 : poseScale(character, key));
+  return { width: height * (art ? art.aspect : SPRITE_ASPECTS[character][key] ?? 1), height };
+}
+
 export function getIdleAspect(character: CharacterKey): number {
   return SPRITE_ASPECTS[character].idle ?? 1;
 }

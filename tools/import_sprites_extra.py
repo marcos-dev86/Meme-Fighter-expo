@@ -5,6 +5,11 @@ src, out = sys.argv[1], []
 LETTER = {'a': 1, 'b': 2, 'c': 3, 'd': 4, 'e': 5, 'f': 6, 'e1': 5, 'f1': 6}
 BODY, FEET = 200, 254  # altura do corpo e linha do chão na tela de 256 px
 EFFECTS = ('ult', 'orb', 'blast')
+# Quadros desenhados menores que o parado: o jogo os amplia na tela (os PNGs não mudam).
+AJUSTE = {
+    ('poseidon', 'guard'): 1.20, ('poseidon', 'hurt'): 1.13,
+    ('dogge', 'charge'): 1.22, ('tank', 'charge'): 1.22, ('troll_face', 'charge'): 1.22, ('cara_tranquilo', 'charge'): 1.20,
+}
 def save(origin, target):
     """Tira a margem da tela (mantendo os pés no chão e o corpo no centro)."""
     im = Image.open(origin).convert('RGBA')
@@ -34,7 +39,8 @@ for char in sorted(os.listdir(src)):
     for f in sorted(glob.glob(f'{src}/{char}/*.png')):
         k = key(os.path.basename(f)[:-4])
         w, h = save(f, f'{dest}/{k}.png')
-        rows.append(f"    {k}: [require('../../../assets/sprites-v2/{char}/x/{k}.png'), {w / h:.4f}, {h / idle_h:.3f}],")
+        scale = h / idle_h * AJUSTE.get((char, re.sub(r'_\d+$', '', k)), 1)
+        rows.append(f"    {k}: [require('../../../assets/sprites-v2/{char}/x/{k}.png'), {w / h:.4f}, {scale:.3f}],")
     out.append(f'  {char}: {{\n' + '\n'.join(rows) + '\n  },')
 open('src/game/battle/spritesExtra.ts', 'w').write(
     '// GERADO por tools/import_sprites_extra.py: [arquivo, proporção, altura em relação ao idle].\n'

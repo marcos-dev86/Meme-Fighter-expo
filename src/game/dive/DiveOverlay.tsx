@@ -14,9 +14,9 @@ import { Emoji } from '@/game/ui/Emoji';
 import { getSettings } from '@/game/state/settingsState';
 import { CharacterMarker } from '@/game/world/CharacterMarker';
 import { ShopOverlay } from '@/game/world/ShopOverlay';
-import { SPRITE_ASPECTS, walkFrames } from '@/game/battle/sprites';
+import { walkFrames, bodyFrame } from '@/game/battle/sprites';
 import type { Fighter } from '@/game/battle/Fighter';
-import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites } from '@/game/cosmetics/CosmeticLayers';
+import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { useCosmetics } from '@/game/state/cosmeticsState';
 import { getStoryCharacterId, onQuestNotice, refreshMissions, reportTalk } from '@/game/state/questState';
 import { getStoryCharacter } from '@/game/story/characters';
@@ -876,12 +876,9 @@ export function DiveOverlay({ startTile, startDock, fighter, onSurface, onDowned
   const playerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: playerX.value }, { translateY: playerY.value }] }));
 
   const bodyPose = moving ? `walk${frameIndex + 1}` : 'idle';
-  const bodyAspect = SPRITE_ASPECTS[bodyChar]?.[bodyPose] ?? 1;
-  const BODY_BOX_W = PLAYER_SIZE.x * 1.9;
-  const BODY_BOX_H = PLAYER_SIZE.y * 1.7;
-  const bodyW = bodyAspect > BODY_BOX_W / BODY_BOX_H ? BODY_BOX_W : BODY_BOX_H * bodyAspect;
-  const bodyH = bodyAspect > BODY_BOX_W / BODY_BOX_H ? BODY_BOX_W / bodyAspect : BODY_BOX_H;
-  const bodyBox = { left: (PLAYER_SIZE.x - BODY_BOX_W) / 2 + (BODY_BOX_W - bodyW) / 2, top: PLAYER_SIZE.y - BODY_BOX_H + (BODY_BOX_H - bodyH) / 2, width: bodyW, height: bodyH };
+  const plain = usesOriginalArt(bodyChar, cosEq);
+  const { width: bodyW, height: bodyH } = bodyFrame(bodyChar, bodyPose, PLAYER_SIZE.x * 1.9, PLAYER_SIZE.y * 1.7, plain);
+  const bodyBox = { left: (PLAYER_SIZE.x - bodyW) / 2, top: PLAYER_SIZE.y - bodyH, width: bodyW, height: bodyH };
   const bodyDir: 1 | -1 = facing === 'left' ? -1 : 1;
 
   const mods = currentBreathMods();
@@ -979,9 +976,9 @@ export function DiveOverlay({ startTile, startDock, fighter, onSurface, onDowned
         <Animated.View style={[styles.player, playerStyle]}>
           {wears && <CapeLayer characterKey={bodyChar} poseKey={bodyPose} box={bodyBox} dir={bodyDir} cosmeticId={cosEq.cape} />}
           <Image
-            source={getBodySprite(bodyChar, bodyPose, wears ? cosEq.skin : null)}
+            source={getBodySprite(bodyChar, bodyPose, wears ? cosEq.skin : null, plain)}
             resizeMode="contain"
-            style={[{ position: 'absolute', bottom: 0, left: (PLAYER_SIZE.x - BODY_BOX_W) / 2, width: BODY_BOX_W, height: BODY_BOX_H }, facing === 'left' && styles.flip]}
+            style={[{ position: 'absolute', bottom: 0, left: bodyBox.left, width: bodyW, height: bodyH }, facing === 'left' && styles.flip]}
           />
           {wears && <HatLayer characterKey={bodyChar} poseKey={bodyPose} box={bodyBox} dir={bodyDir} cosmeticId={cosEq.hat} />}
         </Animated.View>

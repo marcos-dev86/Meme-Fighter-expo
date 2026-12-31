@@ -55,3 +55,7 @@ coverage/
 
 # Expo generated files
 expo-env.d.ts
+
+# gerados pelo Python e pelo Windows
+__pycache__/
+desktop.ini

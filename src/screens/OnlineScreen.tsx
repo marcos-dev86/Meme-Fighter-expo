@@ -28,7 +28,9 @@ export default function OnlineScreen() {
     const timer = setInterval(() => listFriends().then(setFriends), 3000);
     return () => clearInterval(timer);
   }, []);
-  const show = (e: Error) => setStatus(['name_taken', 'bad_name', 'no_player', 'no_name'].includes(e.message) ? e.message : 'online_error');
+  // O código cru (unauthorized, clock, sem internet...) aparece ao lado do aviso genérico, para dar para consertar.
+  const [detail, setDetail] = useState('');
+  const show = (e: Error) => (setDetail(e.message), setStatus(['name_taken', 'bad_name', 'no_player', 'no_name'].includes(e.message) ? e.message : 'online_error'));
   const saveName = () => {
     if (!setNickname(name)) return setStatus('bad_name');
     registerName(name.trim(), account.avatar).then(() => setStatus('name_saved')).catch(show);
@@ -63,7 +65,7 @@ export default function OnlineScreen() {
         <MenuButton compact label={t('name_save')} onPress={saveName} disabled={name.trim().length < 3} />
         {input(friend, setFriend, t('friend_name'), 18)}
         <MenuButton compact label={t('friend_add')} onPress={addFriend} disabled={friend.trim().length < 3} />
-        {status !== '' && <Text style={styles.text} testID="friend-status">{t(status)}</Text>}
+        {status !== '' && <Text style={styles.text} testID="friend-status">{t(status)}{status === 'online_error' ? ` (${detail})` : ''}</Text>}
         {friends.length > 0 && (
           <View style={styles.friends} testID="friend-list">
             {friends.map((f) => (
@@ -75,7 +77,7 @@ export default function OnlineScreen() {
           </View>
         )}
         <Text style={styles.text}>{t('online_same_wifi')}</Text>
-        {online.status === 'error' && <Text style={styles.error}>{t(['full', 'no_room', 'lost', 'timeout'].includes(online.error) ? `online_${online.error}` : 'online_error')}</Text>}
+        {online.status === 'error' && <Text style={styles.error}>{['full', 'no_room', 'lost', 'timeout'].includes(online.error) ? t(`online_${online.error}`) : `${t('online_error')} (${online.error})`}</Text>}
         {online.status === 'on' ? (
           <>
             <Text style={styles.code} testID="room-code">{online.code}</Text>
