@@ -59,6 +59,8 @@ export interface SaveData {
   difficulty: Difficulty;
   /** Which story character this world was created with (older saves = the default one). */
   characterId?: string;
+  /** Só na visita ao mundo de outro jogador (nunca gravado): a história do host. */
+  hostStory?: string;
   createdAt: number;
   savedAt: number;
   playTimeMs: number;
@@ -200,7 +202,7 @@ export async function createWorld(slot: number, name: string, difficulty: Diffic
  * active session. WorldScreen then just reads the start position. */
 export function startSession(slot: number, data: SaveData) {
   restorePlayerState(data.playerState);
-  restoreQuestState(data.quest, data.characterId ?? DEFAULT_CHARACTER_ID);
+  restoreQuestState(data.quest, data.characterId ?? DEFAULT_CHARACTER_ID, data.hostStory);
   restoreLoreState(data.lore);
   restoreExplored(data.explored);
   restoreExts(data.ext);

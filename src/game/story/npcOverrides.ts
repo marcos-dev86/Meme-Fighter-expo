@@ -1,5 +1,5 @@
 import { NPCS, type NpcDef } from '@/game/world/npcs';
-import { getQuestStatus, getStoryCharacterId } from '@/game/state/questState';
+import { getQuestStatus, getStoryId } from '@/game/state/questState';
 import { hasFlag } from '@/game/state/storyFlags';
 import { getCampaign } from './campaigns/registry';
 
@@ -8,7 +8,7 @@ import { getCampaign } from './campaigns/registry';
  * Eremita Tobias é o espião de capuz. As mudanças (nome, papel, sprite, falas) valem só naquela campanha; o resto do jogo
  * continua lendo NPCS direto. Quem desenha ou fala com um NPC pergunta aqui.
  */
-export function npcFor(npcId: string, characterId: string = getStoryCharacterId()): NpcDef {
+export function npcFor(npcId: string, characterId: string = getStoryId()): NpcDef {
   const base = NPCS[npcId];
   const ov = getCampaign(characterId)?.npcOverrides[npcId];
   if (!base || !ov) return base;
@@ -24,7 +24,7 @@ export function npcFor(npcId: string, characterId: string = getStoryCharacterId(
 }
 
 /** Falas da campanha para esse NPC agora (primeira regra que vale, senão a fala padrão da campanha), ou null. */
-export function campaignLinesFor(npcId: string, characterId: string = getStoryCharacterId()): string[] | null {
+export function campaignLinesFor(npcId: string, characterId: string = getStoryId()): string[] | null {
   const ov = getCampaign(characterId)?.npcOverrides[npcId];
   if (!ov) return null;
   const ctx = { done: (m: string) => getQuestStatus(m) === 'completed', flag: hasFlag };

@@ -8,6 +8,8 @@ import { listSlots, type SaveData } from '@/game/state/saveState';
 import { getSession } from '@/game/state/session';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getGuest, setGuest, type Guest } from './guestStore';
+import { clock, guestApply, guestEvents, hostStoryEvent, resetStory, storySnapshot, type StoryEvent } from './story';
+import { emitNotice } from '@/game/state/questState';
 import { duel, enableSafe, inReach, isSafe, onDuel, queueHit, resetDuel } from './pvp';
 import { createDuels, type DuelOp } from './duels';
 import { createRaids, onRaid, onRaidState, resetRaid, type RaidData, type RaidOp, type RaidState } from './raid';
@@ -53,6 +55,12 @@ let session = 0;
 // Mundo da sala: preso ao primeiro pedido, para progresso de um mundo nunca cair em outro.
 let bound: { slot: number; createdAt: number } | null = null;
 let inbox: { w: number; f: Flags }[] = [];
+// Missões: o que os visitantes fizeram (no host) e a última cópia recebida (no visitante).
+let storyInbox: { pid: string; w: number; e: StoryEvent }[] = [];
+let storyIn: { s?: any; at?: any } = {};
+let storySent = '';
+let storyAt = 0;
+let toGuest: (pid: string, msg: object) => void = () => {};
 const pending = new Map<string, Guest>();
 let lastSave = 0;
 let relayHit: (from: string, to: string, dmg: number) => void = () => {};
@@ -76,6 +84,8 @@ async function hostWorld(pid: string, key: string): Promise<World | null> {
 export const requestWorld = () =>
   new Promise<World | null>((done) => {
     onWorld = done;
+    resetStory();
+    storyIn = {};
     reliable(toPeers[0], { k: 'world?' });
     setTimeout(() => done(null), 8000);
   });
@@ -98,6 +108,40 @@ export function syncWorld(pos?: { x: number; y: number }): number {
   for (const m of inbox.splice(0)) if (m.w === s.createdAt) n += applyFlags(m.f);
   const msg = { k: 'flags', w: s.createdAt, f: readFlags() };
   toPeers.forEach((ch) => reliable(ch, msg));
+  return n;
+}
+/**
+ * Missões e NPCs iguais para todos. Chamado pela tela do mundo (também dentro das casas) algumas vezes por segundo.
+ * No host devolve quantas mudanças precisam ser salvas.
+ */
+export function storyStep(): number {
+  const s = getSession();
+  if (online.status !== 'on' || !s) return 0;
+  if (!online.isHost) {
+    if (s.slot !== VISIT_SLOT) return 0;
+    if (storyIn.s || storyIn.at) guestApply(storyIn.s, storyIn.at);
+    storyIn = {};
+    for (const e of guestEvents()) reliable(toPeers[0], { k: 'story', w: s.createdAt, e });
+    return 0;
+  }
+  if (bound?.createdAt !== s.createdAt || s.slot < 0) return 0;
+  let n = 0;
+  const events = storyInbox.splice(0);
+  for (const m of events) {
+    if (m.w !== s.createdAt) continue;
+    const r = hostStoryEvent(m.e);
+    if (r.changed) n++;
+    r.refused.forEach((no) => toGuest(m.pid, { k: 'story', no }));
+  }
+  if (toPeers.length && (events.length || Date.now() - storyAt >= 1000)) {
+    storyAt = Date.now();
+    const snap = storySnapshot();
+    const json = JSON.stringify(snap);
+    // O relógio vai sempre (NPCs no mesmo lugar); as missões, só quando mudam.
+    const msg = { k: 'story', s: json === storySent ? undefined : snap, at: clock() };
+    storySent = json;
+    toPeers.forEach((ch) => reliable(ch, msg));
+  }
   return n;
 }
 let retries = 0;
@@ -205,6 +249,11 @@ export function leave(error = '') {
   hostKey = '';
   bound = null;
   inbox = [];
+  storyInbox = [];
+  storyIn = {};
+  storySent = '';
+  toGuest = () => {};
+  resetStory();
   enableSafe();
   resetDuel();
   coop.hits = [];
@@ -258,6 +307,7 @@ export async function hostRoom(name: string) {
             if (!res.ok || m.id !== pid) return send(channel, { k: 'no', reason: res.ok ? 'denied' : res.reason });
             guests.set(pid, { pc, seen: Date.now(), name: String(m.name).slice(0, 18), char: '', x: 0, y: 0, here: false, key: String(m.secret) });
             send(channel, { k: 'welcome' });
+            storySent = '';
             toPeers = [...toPeers.filter((c) => c !== (old as any)?.safe), channel];
             (guests.get(pid) as any).safe = channel;
             const now = raids?.current();
@@ -272,7 +322,11 @@ export async function hostRoom(name: string) {
             toPeers.forEach((c) => c !== channel && reliable(c, { k: 'ehit', eid: hit.id, dmg: hit.dmg, by: pid }));
           }
           if (m.k === 'ping') send(channel, { k: 'pong', t: m.t });
-          if (m.k === 'world?') hostWorld(pid, g.key).then((data) => reliable(channel, { k: 'world', data })).catch(() => {});
+          if (m.k === 'world?') {
+            storySent = ''; // quem está chegando recebe as missões de novo
+            hostWorld(pid, g.key).then((data) => reliable(channel, { k: 'world', data })).catch(() => {});
+          }
+          if (m.k === 'story' && m.e && typeof m.e.t === 'string' && data.length < 300 && storyInbox.length < 100) storyInbox.push({ pid, w: m.w, e: m.e });
           if (m.k === 'flags' && inbox.length < 50) inbox.push(m);
           if (m.k === 'me' && data.length < 20000 && m.state && typeof m.state.coins === 'number') pending.set(pid, { secret: g.key, state: m.state, pos: m.pos ?? null });
           if (m.k === 'hit') relayHit(pid, String(m.to), Number(m.dmg));
@@ -290,6 +344,7 @@ export async function hostRoom(name: string) {
       await pc.setLocalDescription(await pc.createAnswer());
       await api({ op: 'reply', code: room.code, key: room.key, peer: pid, answer: lanOnly(await gathered(pc)) });
     };
+    toGuest = (to, msg) => reliable((guests.get(to) as any)?.safe, msg);
     duels = createDuels(
       (to, e) => {
         if (to === id) return void (onDuel(e, id), changed());
@@ -379,6 +434,11 @@ export async function joinRoom(code: string, name: string, again = false) {
       if (m.k === 'world') return onWorld?.(m.data ?? null);
       if (m.k === 'raid') return void (onRaid(m.e), changed());
       if (m.k === 'flags') return void (inbox = [m]);
+      if (m.k === 'story') {
+        if (m.no) return emitNotice(String(m.no).slice(0, 120));
+        storyIn = { s: m.s ?? storyIn.s, at: m.at };
+        return;
+      }
       toPeers = [safe];
       retries = 0;
       online.status = 'on';

@@ -4,6 +4,7 @@ import { markEliteDefeated } from '@/game/state/eliteState';
 import { getLoreStateSnapshot, markLorePieceFound, type LorePieceId } from '@/game/state/loreState';
 import { snapshotExts } from '@/game/state/saveExt';
 import { listSlots, startSession, type SaveData } from '@/game/state/saveState';
+import { DEFAULT_CHARACTER_ID } from '@/game/story/characters';
 
 /** Sessão sem slot: saveGame não grava nada. */
 export const VISIT_SLOT = -1;
@@ -37,6 +38,7 @@ export async function startVisit(world: SaveData & { mine?: { state: any; pos: S
   startSession(VISIT_SLOT, {
     ...base,
     characterId: own?.characterId ?? base.characterId,
+    hostStory: base.characterId ?? DEFAULT_CHARACTER_ID,
     playerState: mine?.state ?? own?.playerState ?? base.playerState,
     player: mine?.pos ?? base.player,
   });

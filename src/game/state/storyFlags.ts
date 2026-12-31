@@ -60,6 +60,18 @@ export function setEnding(e: Ending) {
   notify();
 }
 
+/** Visitante: junta (nunca apaga) as bandeiras e escolhas do mundo do host. */
+export function mirrorStory(f: string[], c: Record<string, string>, order: string[]) {
+  const newFlags = f.filter((x) => !flags.has(x));
+  const newChoices = order.filter((id) => !choices[id] && typeof c[id] === 'string');
+  if (!newFlags.length && !newChoices.length) return;
+  flags = new Set([...flags, ...newFlags]);
+  choices = { ...choices, ...Object.fromEntries(newChoices.map((id) => [id, c[id]])) };
+  choiceOrder = [...choiceOrder, ...newChoices];
+  notify();
+}
+export const getFlags = () => [...flags];
+
 export function subscribeStory(fn: () => void): () => void {
   listeners.add(fn);
   return () => {

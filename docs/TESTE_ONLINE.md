@@ -61,6 +61,12 @@ Faça o bloco A em cada uma das três redes:
 - [ ] O golpe de quem entrou tira vida do chefe; na vitória os dois recebem prêmio e o chefe conta como vencido no host.
 - [ ] Quem desafiou sai pelo menu (**VOLTAR AO MUNDO**): o outro recebe o aviso de luta cancelada.
 - [ ] Com 3 a 5 celulares (se tiver): a luta continua fluida e os aliados aparecem com nome e vida.
+- [ ] Missões: o visitante vê a mesma missão do host. Ele fala com o NPC indicado e a missão avança nos dois; feche o jogo do host e abra de novo para confirmar que ficou salva.
+- [ ] Entrega de item (Mestre Gaspar → Iara): um pega o pacote e o outro entrega.
+- [ ] Luta de missão vencida pelo visitante: a missão conclui no host.
+- [ ] Dentro de uma casa, a conversa do visitante também chega ao host.
+- [ ] NPCs no mesmo lugar e mesma hora do dia nos dois.
+- [ ] O host precisa estar no mundo dele (não no menu) para a missão avançar na hora.
 - [ ] PvP: os dois desligam o modo seguro e trocam golpes.
 - [ ] Batalha em sala (convite, aceitar, pronto).
 

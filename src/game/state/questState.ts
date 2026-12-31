@@ -52,6 +52,30 @@ function freshStats(): Stats {
 }
 
 let characterId = 'dogge';
+/**
+ * Visita ao mundo de outro jogador: as missões são as do HOST. Aqui nada é avaliado; o que o visitante faz entra numa fila
+ * que vai para o host, e o resultado volta em `mirrorQuests`. Ver net/story.ts.
+ */
+export type QuestEvent =
+  | { t: 'talk'; id: string }
+  | { t: 'enter'; id: string }
+  | { t: 'visit'; id: string }
+  | { t: 'reach'; x: number; y: number }
+  | { t: 'casino' }
+  | { t: 'battle'; id: string };
+let mirror: { story: string; queue: QuestEvent[]; reachAt: number } | null = null;
+export const isMirroring = () => mirror !== null;
+/** Qual história vale neste mundo (`characterId` continua sendo o MEU personagem). */
+export function getStoryId(): string {
+  return mirror?.story ?? characterId;
+}
+export function takeQuestEvents(): QuestEvent[] {
+  return mirror ? mirror.queue.splice(0) : [];
+}
+function toHost(e: QuestEvent): boolean {
+  if (mirror && mirror.queue.length < 50) mirror.queue.push(e);
+  return !!mirror;
+}
 const quests: Record<string, QuestStatus> = {};
 const questProgress: Record<string, number> = {};
 let stats: Stats = freshStats();
@@ -68,7 +92,7 @@ function notify() {
 /** The mission list of the active story character. */
 export function getMissionList(): MissionDef[] {
   // Missões de caminho só existem depois de a escolha correspondente ter sido feita com a opção certa.
-  return getStoryCharacter(characterId).missions.filter((m) => !m.branch || getChoice(m.branch.choice) === m.branch.option);
+  return getStoryCharacter(getStoryId()).missions.filter((m) => !m.branch || getChoice(m.branch.choice) === m.branch.option);
 }
 
 /** Id -> def for the DEFAULT story (kept for screens that only need titles/types). */
@@ -201,7 +225,7 @@ export function onQuestNotice(fn: (text: string) => void): () => void {
     noticeListeners.delete(fn);
   };
 }
-function emitNotice(text: string) {
+export function emitNotice(text: string) {
   noticeListeners.forEach((fn) => fn(text));
 }
 
@@ -366,7 +390,7 @@ function runChains(ev: ChainEvent): boolean {
 let evaluating = false;
 /** Completes every available mission whose objective is already met (cascading). Returns the ones completed. */
 export function evaluateMissions(): MissionDef[] {
-  if (evaluating) return [];
+  if (evaluating || mirror) return [];
   evaluating = true;
   const done: MissionDef[] = [];
   try {
@@ -408,6 +432,7 @@ export function refreshMissions() {
 
 /** Fight screen / debug: force a mission's status (battle flow uses offered -> active -> completed). */
 export function setQuestStatus(id: string, status: QuestStatus) {
+  if (status === 'completed' && toHost({ t: 'battle', id })) return;
   if (status === 'completed') {
     const def = getMissionDef(id);
     if (def) complete(def);
@@ -449,6 +474,7 @@ function discoverSecrets(trigger: { talk?: string; enter?: string }) {
 }
 
 export function reportTalk(npcId: string) {
+  if (toHost({ t: 'talk', id: npcId })) return;
   discoverSecrets({ talk: npcId });
   if (COUSINS.includes(npcId)) {
     setFlag(`met_${npcId}`);
@@ -460,15 +486,18 @@ export function reportTalk(npcId: string) {
   if (!runChains({ type: 'talk', npcId }) && first) evaluateMissions();
 }
 export function reportEnter(buildingId: string) {
+  if (toHost({ t: 'enter', id: buildingId })) return;
   discoverSecrets({ enter: buildingId });
   const first = addUnique(stats.entered, buildingId);
   if (!runChains({ type: 'enter', buildingId }) && first) evaluateMissions();
 }
-export function reportVisit(island: string) {
-  noteIslandVisit(island); // conquistas de ilha são da conta
+export function reportVisit(island: string, remote = false) {
+  if (!remote) noteIslandVisit(island); // conquistas de ilha são da conta
+  if (toHost({ t: 'visit', id: island })) return;
   if (addUnique(stats.visited, island)) evaluateMissions();
 }
 export function reportKill(enemyType: string) {
+  if (mirror) return; // o host conta as mortes do mundo dele
   stats.kills += 1;
   stats.killsByType[enemyType] = (stats.killsByType[enemyType] ?? 0) + 1;
   runChains({ type: 'kill', enemy: enemyType });
@@ -476,23 +505,40 @@ export function reportKill(enemyType: string) {
   notify(); // kill counters show in the HUD
 }
 export function reportPurchase(itemId: string) {
+  if (mirror) return; // bolsa e compras são de cada um
   stats.purchases += 1;
   addUnique(stats.boughtItems, itemId);
   evaluateMissions();
 }
 export function reportUpgrade(points = 1) {
+  if (mirror) return;
   stats.upgrades += 1;
   stats.pointsSpent += points;
   evaluateMissions();
 }
 /** A casino round ended with a net profit. */
 export function reportCasinoWin(game?: string) {
-  stats.casinoWins += 1;
   if (game) noteCasinoGame(game);
+  if (toHost({ t: 'casino' })) return;
+  stats.casinoWins += 1;
   if (!runChains({ type: 'casino' })) evaluateMissions();
 }
 /** Player stands at tile (tx, ty): completes any available 'reach' mission whose area contains it. */
 export function reportReach(tx: number, ty: number) {
+  if (mirror) {
+    // Chamado várias vezes por segundo: só manda ao host o que está dentro de um alvo, no máximo a cada 2 s.
+    const inside = (o: { x: number; y: number; r: number }) => Math.hypot(tx - o.x, ty - o.y) <= o.r;
+    const wanted = getMissionList().some((m) => {
+      if (m.objective.kind === 'reach') return !isDone(m.id) && isMissionAvailable(m) && inside(m.objective);
+      const step = getChainStep(m);
+      return step?.kind === 'reach' && inside(step);
+    });
+    if (wanted && Date.now() - mirror.reachAt > 2000) {
+      mirror.reachAt = Date.now();
+      toHost({ t: 'reach', x: tx, y: ty });
+    }
+    return;
+  }
   let any = false;
   for (const def of getMissionList()) {
     if (def.objective.kind !== 'reach' || isDone(def.id) || !isMissionAvailable(def)) continue;
@@ -667,7 +713,8 @@ export interface QuestSaveData {
 }
 
 /** Overwrites this module's state from a loaded save (and picks the story character the save belongs to). */
-export function restoreQuestState(data: QuestSaveData, character?: string) {
+export function restoreQuestState(data: QuestSaveData, character?: string, hostStory?: string) {
+  mirror = hostStory ? { story: hostStory, queue: [], reachAt: 0 } : null;
   characterId = character ?? 'dogge';
   setAbilityCharacter(characterId);
   for (const key of Object.keys(quests)) delete quests[key];
@@ -690,11 +737,66 @@ export function restoreQuestState(data: QuestSaveData, character?: string) {
 
 /** Brand-new world for a story character: every mission back to its starting state. */
 export function resetQuestState(character = 'dogge') {
+  mirror = null;
   characterId = character;
   setAbilityCharacter(characterId);
   for (const key of Object.keys(quests)) delete quests[key];
   for (const key of Object.keys(questProgress)) delete questProgress[key];
   stats = freshStats();
+  notify();
+}
+
+/** O que o visitante precisa saber do mundo do host. */
+export interface SharedQuests {
+  quests: Record<string, QuestStatus>;
+  questProgress: Record<string, number>;
+  stats?: Partial<Stats>;
+}
+
+/**
+ * Visitante: copia o estado das missões do host. `silent` = primeira cópia depois de entrar (o que já estava feito não paga
+ * prêmio). Depois disso, cada passo entrega/recolhe os itens dele e cada missão concluída paga moedas, XP e itens a quem está
+ * no mundo. Diamond Meme e conquistas continuam só do dono do mundo.
+ */
+export function mirrorQuests(data: SharedQuests, silent: boolean) {
+  if (!mirror) return;
+  const list = getStoryCharacter(mirror.story).missions;
+  const wasDone = new Set(list.filter((m) => isDone(m.id)).map((m) => m.id));
+  const oldIndex = new Map(list.map((m) => [m.id, chainIndex(m)]));
+  const before = JSON.stringify([quests, questProgress, stats]);
+  for (const key of Object.keys(quests)) delete quests[key];
+  Object.assign(quests, data.quests);
+  for (const key of Object.keys(questProgress)) delete questProgress[key];
+  Object.assign(questProgress, data.questProgress);
+  const s = data.stats ?? {};
+  stats = { ...freshStats(), ...s, killsByType: { ...(s.killsByType ?? {}) }, boughtItems: [...(s.boughtItems ?? [])], talked: [...(s.talked ?? [])], entered: [...(s.entered ?? [])], visited: [...(s.visited ?? ['main'])], reached: [...(s.reached ?? [])] };
+  if (before === JSON.stringify([quests, questProgress, stats])) return;
+  if (!silent) {
+    for (const def of list) {
+      const steps = chainSteps(def);
+      if (steps) {
+        const to = Math.min(chainIndex(def), steps.length);
+        for (let i = oldIndex.get(def.id)!; i < to; i++) {
+          const step = steps[i];
+          if (step.kind !== 'talk') continue;
+          for (const [id, n] of Object.entries(step.take ?? {})) removeItem(id, Math.min(n, itemCount(id)));
+          for (const [id, n] of Object.entries(step.give ?? {})) addItem(id, n, true);
+          if (step.give) emitNotice(itemList(step.give));
+        }
+        if (to > oldIndex.get(def.id)! && to < steps.length) emitNotice(steps[to].hint);
+      }
+      if (isDone(def.id) && !wasDone.has(def.id)) {
+        const paid = def.objective.kind !== 'battle' ? def.reward : undefined;
+        const coins = paid?.coins ? Math.round(paid.coins * missionCoinsMult()) : 0;
+        if (coins) addCoins(coins);
+        const items = Object.entries(paid?.items ?? {}).map(([id, n]) => (addItem(id, n, true), `${id}×${n}`));
+        const xp = Math.round(missionXp(def) * missionXpMult());
+        addXp(xp);
+        if (def.reward?.armor) giveArmor(def.reward.armor);
+        completionListeners.forEach((fn) => fn(def, { coins, items, xp, diamonds: 0 }));
+      }
+    }
+  }
   notify();
 }
 

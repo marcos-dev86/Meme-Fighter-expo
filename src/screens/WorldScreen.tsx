@@ -105,13 +105,13 @@ import { BOSS_LORE } from '@/game/story/bossLore';
 import { WORLD_PICKUPS, type PickupDef } from '@/game/world/pickups';
 import { DialogueOverlay } from '@/game/dialogue/DialogueOverlay';
 import { QuestOfferPrompt } from '@/game/dialogue/QuestOfferPrompt';
-import { getQuestStatus, setQuestStatus, QUEST_BATTLE_DEFS, getCurrentMissionId, getNpcQuest, onMissionCompleted, onQuestNotice, isPlatinumAnnounced, markPlatinumAnnounced, refreshMissions, reportEnter, reportKill, reportReach, reportTalk, reportVisit, getStoryCharacterId } from '@/game/state/questState';
+import { getQuestStatus, setQuestStatus, QUEST_BATTLE_DEFS, getCurrentMissionId, getNpcQuest, onMissionCompleted, onQuestNotice, isPlatinumAnnounced, markPlatinumAnnounced, refreshMissions, reportEnter, reportKill, reportReach, reportTalk, reportVisit, getStoryCharacterId, isMirroring } from '@/game/state/questState';
 import { getStoryCharacter } from '@/game/story/characters';
 import { resolveNpcDialogue } from '@/game/story/npcDialogue';
 import { ChoiceOverlay } from '@/game/dialogue/ChoiceOverlay';
 import { pendingChoiceFor, type ChoiceDef } from '@/game/story/storyChoices';
 import { markLorePieceFound, allLorePiecesFound, combinedInscription } from '@/game/state/loreState';
-import { duelAction, online, sendHit } from '@/game/net/online';
+import { duelAction, online, sendHit, storyStep } from '@/game/net/online';
 import type { KillInfo } from '@/game/enemies/enemySim';
 import { coopStep, inSharedWorld } from '@/game/net/coop';
 import { raid } from '@/game/net/raid';
@@ -312,6 +312,14 @@ export function WorldScreen() {
   useEffect(() => {
     if (dockHere) tip('ferry');
   }, [dockHere]);
+  // Missões e NPCs no mundo compartilhado. Aqui, e não nos outros jogadores, para seguir valendo dentro das casas e nas lutas.
+  useEffect(() => {
+    if (booting) return;
+    const id = setInterval(() => {
+      if (storyStep() > 0) saveGame({ ...positionRef.current, facing: 'down' }).catch(() => {});
+    }, 250);
+    return () => clearInterval(id);
+  }, [booting]);
   // Game clock, weather and ambient sound (rain / wind / waves): twice a second.
   useEffect(() => {
     if (booting) return;
@@ -826,7 +834,7 @@ export function WorldScreen() {
         // Game completion (0-100%): HUD value + the one-time PLATINA celebration.
         const pr = computeProgress();
         setProgressPct((cur) => (cur === pr.percent ? cur : pr.percent));
-        if (pr.platinum && !isPlatinumAnnounced()) {
+        if (pr.platinum && !isPlatinumAnnounced() && !isMirroring()) {
           markPlatinumAnnounced();
           missionToastQueue.current.unshift(t('progress_platinum_toast'));
         }
@@ -978,6 +986,7 @@ export function WorldScreen() {
     enemies.aggroMult = worldAggroMult(); // Olhar de Vilão (Sahur Evil): inimigos te notam de menos longe
     coopStep(enemies);
     if (enemies.remoteKills.length) rewardKills(enemies.remoteKills.splice(0));
+    for (const type of enemies.assists.splice(0)) reportKill(type);
     const contacts = enemies.update(dtMs, { x: px, y: py }, jumpingRef.current);
     for (const c of contacts) {
       if (invulnRef.current > 0 || fighter.state === 'dash' || fighter.isKO) continue;

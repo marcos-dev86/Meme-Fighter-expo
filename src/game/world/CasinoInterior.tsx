@@ -307,7 +307,7 @@ export function CasinoInterior({ onExit }: Props) {
 
   const openChest = () => {
     const ch = def.chest;
-    if (!ch || chestOpen) return;
+    if (!ch || chestOpen || isCollected(ch.id)) return;
     if (ch.itemId && bagRoomFor(ch.itemId, 1) < 1) {
       say(t('bag_full'));
       playSfx('ui_denied');

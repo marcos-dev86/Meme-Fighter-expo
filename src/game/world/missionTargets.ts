@@ -7,7 +7,7 @@ import { CASINO_NPC_IDS, CASINO_BUILDING_ID } from './casinoLayout';
 import { BUILDING_CONTENT } from './buildingContent';
 import { FERRY_STOPS } from './islandMap';
 import { isCollected } from '@/game/state/playerState';
-import { getChainStep, getMissionDef, getStoryCharacterId } from '@/game/state/questState';
+import { getChainStep, getMissionDef, getStoryId } from '@/game/state/questState';
 import { getCampaign } from '@/game/story/campaigns/registry';
 import type { ChainStep, Objective } from '@/game/story/missionTypes';
 
@@ -25,7 +25,7 @@ export interface TileTarget {
 export const MISSION_TARGET_OVERRIDES: Record<string, TileTarget[]> = {};
 
 function alwaysOn(p: { npcId: string }): boolean {
-  return !!getCampaign(getStoryCharacterId())?.alwaysActive.includes(p.npcId);
+  return !!getCampaign(getStoryId())?.alwaysActive.includes(p.npcId);
 }
 
 /** Where an NPC can be found: outdoors, or at the door of the building they live in. */

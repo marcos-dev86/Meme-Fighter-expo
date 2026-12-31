@@ -85,6 +85,15 @@ export function setTimeOfDay(ms: number) {
   advanceTime(0.001);
 }
 
+/** Visitante: acerta o relógio pelo do host (NPCs e clima iguais nos dois). */
+export function syncClock(ms: number, day: number) {
+  if (!Number.isFinite(ms) || !(day >= 1)) return;
+  const next = ((ms % CYCLE_MS) + CYCLE_MS) % CYCLE_MS;
+  if (Math.floor(day) === dayCount && Math.abs(next - timeMs) < 1500) return;
+  dayCount = Math.floor(day);
+  setTimeOfDay(next);
+}
+
 export function subscribeTime(fn: () => void): () => void {
   listeners.add(fn);
   return () => {
