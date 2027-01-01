@@ -1,14 +1,16 @@
 /** Sala de batalha e lutas (1v1, 2v1, 2v2), decididas pelo host. */
 export const INVITE_MS = 20000;
 export type Teams = [string[], string[]];
-export type Lobby = { leader: string; teams: Teams; ready: string[]; invited: string[] };
+/** 'map': golpes no mundo · 'arena': tela de luta com o poder do mundo · 'versus': desafio feito fora do mundo, nível padrão. */
+export type DuelMode = 'map' | 'arena' | 'versus';
+export type Lobby = { leader: string; teams: Teams; ready: string[]; invited: string[]; mode: DuelMode };
 export type DuelEvent = {
   ev: 'invite' | 'lobby' | 'start' | 'out' | 'declined' | 'expired' | 'cancelled' | 'kicked' | 'left' | 'won' | 'lost' | 'busy';
-  who: string; lobby?: Lobby; teams?: Teams;
+  who: string; lobby?: Lobby; teams?: Teams; mode?: DuelMode;
 };
-export type DuelOp = 'invite' | 'accept' | 'decline' | 'switch' | 'ready' | 'leave' | 'kick' | 'lost';
-type Room = { leader: string; teams: Teams; ready: Set<string>; invites: Map<string, number> };
-type Fight = { teams: Teams; out: Set<string> };
+export type DuelOp = 'invite' | 'accept' | 'decline' | 'switch' | 'ready' | 'leave' | 'kick' | 'lost' | 'where';
+type Room = { leader: string; teams: Teams; ready: Set<string>; invites: Map<string, number>; mode: DuelMode };
+type Fight = { teams: Teams; out: Set<string>; mode: DuelMode };
 
 const members = (t: Teams) => [...t[0], ...t[1]];
 const side = (t: Teams, id: string) => (t[0].includes(id) ? 0 : 1);
@@ -21,7 +23,7 @@ export function createDuels(send: (to: string, e: DuelEvent) => void, here: (id:
   /** Manda a sala a todos. Se a composição mudou, todo mundo precisa confirmar de novo. */
   const show = (r: Room, changed = true) => {
     if (changed) r.ready.clear();
-    const lobby: Lobby = { leader: r.leader, teams: r.teams, ready: [...r.ready], invited: [...r.invites.keys()] };
+    const lobby: Lobby = { leader: r.leader, teams: r.teams, ready: [...r.ready], invited: [...r.invites.keys()], mode: r.mode };
     for (const p of members(r.teams)) send(p, { ev: 'lobby', who: r.leader, lobby });
   };
   const remove = (r: Room, id: string, ev: 'left' | 'kicked') => {
@@ -39,8 +41,8 @@ export function createDuels(send: (to: string, e: DuelEvent) => void, here: (id:
     if (!r.teams[0].length || !r.teams[1].length || !members(r.teams).every((p) => r.ready.has(p))) return;
     rooms.delete(r);
     for (const p of r.invites.keys()) send(p, { ev: 'cancelled', who: r.leader });
-    fights.add({ teams: r.teams, out: new Set() });
-    for (const p of members(r.teams)) send(p, { ev: 'start', who: r.teams[1 - side(r.teams, p)][0], teams: r.teams });
+    fights.add({ teams: r.teams, out: new Set(), mode: r.mode });
+    for (const p of members(r.teams)) send(p, { ev: 'start', who: r.teams[1 - side(r.teams, p)][0], teams: r.teams, mode: r.mode });
   };
   const knockOut = (id: string) => {
     const f = fightOf(id);
@@ -53,13 +55,15 @@ export function createDuels(send: (to: string, e: DuelEvent) => void, here: (id:
     for (const p of f.teams[1 - team]) send(p, { ev: 'won', who: f.teams[team][0] });
   };
   return {
-    handle(from: string, op: DuelOp, other = from) {
+    /** `outside`: o desafio foi feito fora do mundo (tela online). */
+    handle(from: string, op: DuelOp, other = from, outside = false) {
       const mine = roomOf(from);
       if (op === 'invite') {
         const full = mine && members(mine.teams).length + mine.invites.size >= 4;
-        if ((mine && mine.leader !== from) || full || from === other || !here(from) || !here(other) || fightOf(from) || fightOf(other) || roomOf(other))
+        const away = mine ? mine.mode === 'versus' : outside; // fora do mundo ninguém precisa estar no mapa
+        if ((mine && mine.leader !== from) || full || from === other || (!away && (!here(from) || !here(other))) || fightOf(from) || fightOf(other) || roomOf(other))
           return send(from, { ev: 'busy', who: other });
-        const r = mine ?? { leader: from, teams: [[from], []] as Teams, ready: new Set<string>(), invites: new Map<string, number>() };
+        const r = mine ?? { leader: from, teams: [[from], []] as Teams, ready: new Set<string>(), invites: new Map<string, number>(), mode: (away ? 'versus' : 'map') as DuelMode };
         rooms.add(r);
         r.invites.set(other, now() + INVITE_MS);
         send(other, { ev: 'invite', who: from });
@@ -82,6 +86,11 @@ export function createDuels(send: (to: string, e: DuelEvent) => void, here: (id:
           show(mine, false);
           maybeStart(mine);
         } else if (op === 'leave') remove(mine, from, 'left');
+        else if (op === 'where') {
+          if (mine.leader !== from || mine.mode === 'versus') return;
+          mine.mode = mine.mode === 'map' ? 'arena' : 'map';
+          show(mine); // mudou a regra: todos confirmam de novo
+        }
         else if (!members(mine.teams).includes(other) || (other !== from && mine.leader !== from)) return; // só o líder mexe nos outros
         else if (op === 'kick') {
           if (other !== from) remove(mine, other, 'kicked');
@@ -113,10 +122,16 @@ export function createDuels(send: (to: string, e: DuelEvent) => void, here: (id:
         }),
       );
     },
+    /** Na arena: quem recebe a posição e a pose de quem. */
+    peers(id: string): string[] {
+      const f = fightOf(id);
+      return f && f.mode !== 'map' ? members(f.teams).filter((p) => p !== id) : [];
+    },
     /** 'duel': vale mesmo com modo seguro. 'blocked': parceiro, caído ou gente de fora. 'open': regra normal. */
     rule(a: string, b: string): 'duel' | 'blocked' | 'open' {
       const f = fightOf(a);
       if (!f) return fightOf(b) ? 'blocked' : 'open';
+      if (f.mode !== 'map') return 'blocked'; // a luta é na tela de arena, nada acerta no mapa
       return members(f.teams).includes(b) && side(f.teams, a) !== side(f.teams, b) && !f.out.has(a) && !f.out.has(b) ? 'duel' : 'blocked';
     },
   };

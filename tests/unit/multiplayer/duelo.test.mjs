@@ -59,3 +59,42 @@ describe('sala de batalha', () => {
     assert.equal(last(s.log, 'b'), 'b:invite');
   });
 });
+
+describe('onde lutar', () => {
+  it('o líder alterna mapa/arena, todos confirmam de novo e na arena nada acerta no mapa', () => {
+    const s = setup();
+    room(s, 'b');
+    ready(s, 'b');
+    s.d.handle('b', 'where'); // só o líder escolhe
+    ready(s, 'a');
+    assert.equal(last(s.log, 'a'), 'a:start'); // continuou no mapa
+    assert.deepEqual(s.d.peers('a'), []);
+    const t = setup();
+    room(t, 'b');
+    ready(t, 'b');
+    t.d.handle('a', 'where');
+    ready(t, 'a');
+    assert.equal(t.log.filter((x) => /start/.test(x)).length, 0); // o "pronto" de b caiu
+    ready(t, 'b');
+    assert.equal(last(t.log, 'a'), 'a:start');
+    assert.deepEqual(t.d.peers('a'), ['b']);
+    assert.equal(t.d.rule('a', 'b'), 'blocked');
+    t.d.handle('a', 'lost');
+    assert.deepEqual(t.log.slice(-2), ['a:lost', 'b:won']);
+    assert.deepEqual(t.d.peers('a'), []);
+  });
+  it('desafio de fora do mundo não exige estar no mapa e não troca de lugar', () => {
+    const events = [];
+    const d = createDuels((to, e) => events.push([to, e]), () => false);
+    d.handle('a', 'invite', 'b'); // pelo mundo, ninguém no mapa: recusado
+    assert.equal(events.at(-1)[1].ev, 'busy');
+    d.handle('a', 'invite', 'b', true);
+    d.handle('b', 'accept', 'a');
+    assert.equal(events.at(-1)[1].lobby.mode, 'versus');
+    d.handle('a', 'where');
+    d.handle('a', 'ready');
+    d.handle('b', 'ready');
+    assert.deepEqual([events.at(-1)[1].ev, events.at(-1)[1].mode], ['start', 'versus']);
+    assert.deepEqual(d.peers('b'), ['a']);
+  });
+});

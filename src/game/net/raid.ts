@@ -71,7 +71,9 @@ export type FighterSnap = {
   u: null | [number, number, number, 1 | -1];
 };
 /** `t` e `boss` só vêm do líder. */
-export type RaidState = { p: FighterSnap; boss?: FighterSnap; t?: number };
+/** `w` só no duelo de arena: força do lutador, para o outro aparelho calcular o dano que leva. */
+export type Power = { s: number; f: number; u: number; d: number; c: number; p: unknown[] };
+export type RaidState = { p: FighterSnap; boss?: FighterSnap; t?: number; w?: Power };
 
 export const raid = {
   info: null as RaidInfo | null,

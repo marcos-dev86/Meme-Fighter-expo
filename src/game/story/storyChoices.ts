@@ -1,4 +1,4 @@
-import { getQuestStatus, getStoryCharacterId, isMirroring } from '@/game/state/questState';
+import { getQuestStatus, getStoryCharacterId } from '@/game/state/questState';
 import { getCampaign, ALL_CAMPAIGN_CHOICES } from './campaigns/registry';
 import { addCoins, addItem, addStatPoints, addXp } from '@/game/state/playerState';
 import { getChoice, makeChoice, setFlag, getChoices } from '@/game/state/storyFlags';
@@ -173,7 +173,6 @@ export function choicesForCharacter(characterId: string): ChoiceDef[] {
 
 /** A escolha que esse NPC oferece agora (disponível e ainda não feita), ou null. */
 export function pendingChoiceFor(npcId: string): ChoiceDef | null {
-  if (isMirroring()) return null; // escolhas da história são do dono do mundo
   return choicesForCharacter(getStoryCharacterId()).find((c) => c.npcId === npcId && !getChoice(c.id) && c.available()) ?? null;
 }
 

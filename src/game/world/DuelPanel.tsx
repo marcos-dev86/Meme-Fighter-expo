@@ -15,14 +15,15 @@ import { getStoryCharacter } from '@/game/story/characters';
 const X = require('../../../assets/ui/btn_x.png');
 const Y = require('../../../assets/ui/btn_y.png');
 
-export function DuelPanel({ onStart, onRaid }: { onStart: () => void; onRaid: (bossId: string) => void }) {
+/** `outside`: fora do mundo (desafios vão para a arena no nível do Versus); `chips` mostra os botões de desafiar. */
+export function DuelPanel({ onStart, onRaid, outside = false, chips = true }: { onStart: () => void; onRaid: (bossId: string) => void; outside?: boolean; chips?: boolean }) {
   const { t } = useI18n();
   const [, redraw] = useState(0);
   const last = useRef('');
   const [hidden, setHidden] = useState('');
   useEffect(() => {
     const timer = setInterval(() => {
-      if (duel.with && duel.with !== last.current) onStart(); // os dois começam com a vida cheia
+      if (duel.with && duel.mode === 'map' && duel.with !== last.current) onStart(); // no mapa os dois começam com a vida cheia
       last.current = duel.with;
       redraw((n) => n + 1);
     }, 250);
@@ -51,14 +52,14 @@ export function DuelPanel({ onStart, onRaid }: { onStart: () => void; onRaid: (b
   const room = inRoom.length + (lobby?.invited.length ?? 0) < 4;
   // Quem pode ser chamado: qualquer um sem sala; dentro da sala, só o líder chama.
   const free = !duel.with && !duel.incoming && (!lobby || (lead && room))
-    ? [...online.peers.values()].filter((p) => p.buffer.length && !inRoom.includes(p.id) && !lobby?.invited.includes(p.id))
+    ? [...online.peers.values()].filter((p) => (outside ? chips : p.buffer.length) && !inRoom.includes(p.id) && !lobby?.invited.includes(p.id))
     : [];
   // Luta de chefe de um aliado, com vaga: só aparece para quem está no mesmo mundo.
   const fight = raid.info;
   const fightKey = fight ? `${fight.leader} ${fight.boss}` : '';
-  const joinable = fight && fightKey !== hidden && !duel.with && !fight.members.includes(me) && fight.members.length < RAID_MAX && BOSS_BY_ID[fight.boss] && inSharedWorld() ? fight : null;
+  const joinable = fight && fightKey !== hidden && !duel.with && !fight.members.includes(me) && fight.members.length < RAID_MAX && BOSS_BY_ID[fight.boss] && !outside && inSharedWorld() ? fight : null;
   return (
-    <View pointerEvents="box-none" style={styles.wrap}>
+    <View pointerEvents="box-none" style={[styles.wrap, outside && styles.outside]}>
       {joinable && (
         <View style={styles.card} testID="raid-card">
           <Text style={styles.text}>{`${say('raid_invite', joinable.leader).replace('{boss}', trStory(BOSS_BY_ID[joinable.boss].name))} (${joinable.members.length}/${RAID_MAX})`}</Text>
@@ -98,6 +99,13 @@ export function DuelPanel({ onStart, onRaid }: { onStart: () => void; onRaid: (b
               </View>
             ))}
           </View>
+          {lobby.mode === 'versus' ? (
+            <Text style={styles.text} testID="duel-where">{t('pvp_versus')}</Text>
+          ) : lead ? (
+            chip(`${t('pvp_where')}: ${t(`pvp_${lobby.mode ?? 'map'}`)}`, 'duel-where', () => duelAction('where'))
+          ) : (
+            <Text style={styles.text} testID="duel-where">{`${t('pvp_where')}: ${t(`pvp_${lobby.mode ?? 'map'}`)}`}</Text>
+          )}
           {lobby.invited.length > 0 && <Text style={styles.text}>{`${t('duel_sent')}: ${lobby.invited.map(name).join(', ')}`}</Text>}
           <View style={styles.row}>
             {chip(t('duel_switch'), 'duel-switch', () => duelAction('switch'))}
@@ -113,7 +121,7 @@ export function DuelPanel({ onStart, onRaid }: { onStart: () => void; onRaid: (b
         </View>
       )}
       {notice && <Text style={[styles.text, styles.notice]} testID="duel-notice">{say(`duel_${notice.ev}`, notice.who)}</Text>}
-      <View style={styles.row}>{free.map((p) => <View key={p.id}>{chip(`${t('duel_add')} ${p.name}`, 'duel-invite', () => duelAction('invite', p.id))}</View>)}</View>
+      <View style={styles.row}>{free.map((p) => <View key={p.id}>{chip(`${t('duel_add')} ${p.name}`, 'duel-invite', () => duelAction('invite', p.id, outside))}</View>)}</View>
     </View>
   );
 }
@@ -122,6 +130,7 @@ const styles = StyleSheet.create({
   wrap: { position: 'absolute', zIndex: 20, top: 92, alignSelf: 'center', alignItems: 'center', gap: 4, width: 360 },
   card: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 6, backgroundColor: 'rgba(18,14,30,0.95)', borderWidth: 2, borderColor: '#FFD700', borderRadius: 10 },
   column: { flexDirection: 'column', alignSelf: 'stretch' },
+  outside: { top: undefined, bottom: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', gap: 6 },
   team: { width: 166, gap: 3 },
   title: { color: '#FFD700', fontSize: 12, fontWeight: '900', textAlign: 'center' },

@@ -139,8 +139,6 @@ export class EnemyManager {
 
   /** Prêmios de inimigos que este jogador ajudou a derrubar e outro finalizou. */
   remoteKills: KillInfo[] = [];
-  /** Mortes causadas só por visitantes: contam para as missões do host, sem prêmio para ele. */
-  assists: string[] = [];
 
   private reward(e: (typeof this.enemies)[number]): KillInfo {
         const [lo, hi] = e.def.coins;
@@ -177,7 +175,6 @@ export class EnemyManager {
       e.mode = 'dying';
       e.dyingT = DYING_MS;
       if (this.party.get(id)?.has(this.self)) this.remoteKills.push(this.reward(e));
-      else this.assists.push(e.type);
     }
   }
 

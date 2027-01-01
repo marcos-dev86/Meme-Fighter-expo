@@ -479,7 +479,7 @@ export function InteriorOverlay({ buildingId, onExit }: Props) {
   }));
 
   const openChest = () => {
-    if (!content?.chest || chestOpen || isCollected(content.chest.id)) return;
+    if (!content?.chest || chestOpen) return;
     const chest = content.chest;
     // A full/heavy bag leaves the chest closed (nothing is lost): come back with room.
     if (chest.itemId && bagRoomFor(chest.itemId, 1) < 1) {

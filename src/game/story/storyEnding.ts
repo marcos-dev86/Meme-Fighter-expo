@@ -1,4 +1,4 @@
-import { getMissionList, getQuestStatus, getStoryId, isMirroring } from '@/game/state/questState';
+import { getMissionList, getQuestStatus, getStoryCharacterId } from '@/game/state/questState';
 import { getCampaign, pickCampaignEnding } from './campaigns/registry';
 import type { CampaignEnding } from './campaigns/campaignTypes';
 import { choiceScores, CHOICE_BY_ID } from './storyChoices';
@@ -80,7 +80,7 @@ export const ENDING_TEXT: Record<Ending, EndingText> = {
  * O final da CAMPANHA do personagem atual (Gadigago, Orc...), pela bandeira que a escolha final ligou. null no mundo do Dogge
  * (que usa os 3 finais por pontos). Se nenhuma bandeira estiver ligada (save estranho), vale o primeiro final da campanha.
  */
-export function activeCampaignEnding(characterId: string = getStoryId()): CampaignEnding | null {
+export function activeCampaignEnding(characterId: string = getStoryCharacterId()): CampaignEnding | null {
   const camp = getCampaign(characterId);
   if (!camp) return null;
   return pickCampaignEnding(characterId, hasFlag) ?? camp.endings[0] ?? null;
@@ -88,7 +88,7 @@ export function activeCampaignEnding(characterId: string = getStoryId()): Campai
 
 /** A missão final foi concluída e o final ainda não foi mostrado neste save? */
 export function endingShouldPlay(): boolean {
-  if (getEnding() || isMirroring()) return false; // o final é do dono do mundo
+  if (getEnding()) return false;
   const fin = getMissionList().find((m) => m.final);
   return !!fin && getQuestStatus(fin.id) === 'completed';
 }

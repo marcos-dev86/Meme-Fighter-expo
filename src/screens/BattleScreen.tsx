@@ -63,8 +63,9 @@ import { CapeLayer, HatLayer, getBodySprite, preloadBodySprites, usesOriginalArt
 import { getEquipped } from '@/game/state/cosmeticsState';
 import { BattleSkyOverlay } from '@/game/battle/BattleSkyOverlay';
 import { isBossDefeated } from '@/game/state/bossState';
-import { myId, online, raidAction, sendRaidState } from '@/game/net/online';
-import { RAID_HP_PER_ALLY, RAID_MAX, RAID_MS, applyFighter as applyRemote, createPuppet, hurtBoss, newStatus, packFighter, pickTarget, raid, type Puppet } from '@/game/net/raid';
+import { duelAction, myId, myName, online, raidAction, sendRaidState } from '@/game/net/online';
+import { duel } from '@/game/net/pvp';
+import { RAID_HP_PER_ALLY, RAID_MAX, RAID_MS, applyFighter as applyRemote, createPuppet, hurtBoss, newStatus, packFighter, pickTarget, raid, type Power, type Puppet } from '@/game/net/raid';
 import { WeatherLayer } from '@/game/world/WeatherLayer';
 import { getSettings, setFightTutorial, useSettings } from '@/game/state/settingsState';
 import { DPad } from '@/game/input/DPad';
@@ -258,16 +259,23 @@ export function BattleScreen() {
   const { width, height } = useWindowDimensions();
   const itemAnchor = useItemMenuAnchor();
   const { t } = useI18n();
-  const params = useLocalSearchParams<{ siegeWave?: string; siegeTotal?: string; p1?: string; p2?: string; p2Control?: string; training?: string; stageKey?: string; questId?: string; difficulty?: string; bossId?: string; tower?: string; rival?: string; items1?: string; items2?: string; raid?: string }>();
+  const params = useLocalSearchParams<{ siegeWave?: string; siegeTotal?: string; p1?: string; p2?: string; p2Control?: string; training?: string; stageKey?: string; questId?: string; difficulty?: string; bossId?: string; tower?: string; rival?: string; items1?: string; items2?: string; raid?: string; pvp?: string }>();
   // What this fight is (plain / quest / boss / tower floor / rival) and how strong the opponent is.
   const setup = useRef(resolveSetup(params, { questOpponent: params.questId ? ((params.p2 as CharacterKey) || undefined) : undefined })).current;
   // Chefe em grupo (net/raid.ts): o líder roda o chefe; quem entra vê uma cópia e controla só o próprio lutador.
   const group = setup.kind === 'boss' && (params.raid === 'lead' || params.raid === 'join');
   const remoteBoss = group && params.raid === 'join';
-  const ROUNDS_TO_WIN = group ? 1 : setup.roundsToWin;
+  // Duelo na arena (net/duels.ts): 'arena' leva o poder do mundo, 'versus' (desafio de fora) luta no nível padrão.
+  const pvp = setup.kind === 'free' && (params.pvp === 'arena' || params.pvp === 'versus');
+  const plain = params.pvp === 'versus';
+  /** Luta com outros aparelhos: ninguém congela a luta dos outros. */
+  const live = group || pvp;
+  const myTeam = useRef(pvp && duel.teams[1].includes(myId()) ? 1 : 0).current;
+  const foeIds = useRef(pvp ? duel.teams[1 - myTeam] : []).current;
+  const ROUNDS_TO_WIN = live ? 1 : setup.roundsToWin;
   /** Lutas de história (missão de duelo, chefe, rival) usam a vida do mundo e devolvem a vida final. */
   const carryStoryHp = usesStoryHp(setup.kind);
-  const ROUND_TIME_MS = group ? RAID_MS : setup.roundMs;
+  const ROUND_TIME_MS = live ? RAID_MS : setup.roundMs;
   const isSpecial = setup.kind === 'boss' || setup.kind === 'tower' || setup.kind === 'rival';
 
   // Fight music; the world's track comes back when the fight screen closes.
@@ -304,6 +312,7 @@ export function BattleScreen() {
   // Consumable items are no longer pre-battle buffs: they're equipped in
   // 2 slots and used instantly mid-fight via the ITEM button below.
   useEffect(() => {
+    if (plain) return void applyAbility(p1, p1Key); // nível padrão: sem melhorias, habilidades da árvore nem equipamento
     applyUpgrades(p1, getUpgradeLevels());
     // A árvore individual só vale no lutador do personagem da partida (a do Dogge mantém o comportamento antigo: vale em qualquer p1).
     const treeOwner = getStoryCharacterId();
@@ -354,7 +363,7 @@ export function BattleScreen() {
     [],
   );
   // VERSUS: itens sorteados antes da luta (substituem a mochila). items1 = jogador 1, items2 = CPU.
-  const loadoutMode = params.items1 !== undefined;
+  const loadoutMode = params.items1 !== undefined || pvp; // duelo online: sem itens
   const [loadout1, setLoadout1] = useState<(string | null)[]>(() => decodeItems(params.items1));
   const cpuLoadout = useRef<(string | null)[]>(decodeItems(params.items2));
   const cpuItemClock = useRef(0);
@@ -396,7 +405,7 @@ export function BattleScreen() {
   const [phase, setPhase] = useState<Phase>('intro');
   const [pauseMenu, setPaused] = useState(false);
   /** Em grupo o menu abre mas nada congela: a luta dos outros continua. */
-  const paused = pauseMenu && !group;
+  const paused = pauseMenu && !live;
   const tookDamage = useRef(false);
   /** Placar da luta para as conquistas (account/fightTally.ts): só LÊ o que a luta resolveu. */
   const tallyRef = useRef(new FightTally());
@@ -510,7 +519,7 @@ export function BattleScreen() {
   const victoryResultRef = useRef({ roundsLost: 0, hpPct: 1 });
   const streakRef = useRef<VersusStreak | null>(null);
   /** Parte 8: tutorial da primeira luta, lista do treino, ranking local, dica de dificuldade e replay do golpe final. */
-  const isFreeFight = setup.kind === 'free';
+  const isFreeFight = setup.kind === 'free' && !pvp; // duelo online não entra no ranking nem no treino
   const isTraining = isFreeFight && !!params.training;
   const trainingRef = useRef(new TrainingLog()).current;
   const tutorialRef = useRef<FightTutorial | null>(isFreeFight && p2IsCpu && getSettings().fightTutorial ? new FightTutorial() : null);
@@ -621,8 +630,8 @@ export function BattleScreen() {
   const startedRef = useRef(false);
   if (!startedRef.current) {
     startedRef.current = true;
-    p1.resetForRound(remoteBoss ? 320 : 200, groundFeetY - p1.getReferenceHeight(), 1);
-    p2.resetForRound(900, groundFeetY - p2.getReferenceHeight(), -1);
+    p1.resetForRound(myTeam ? 900 : remoteBoss ? 320 : 200, groundFeetY - p1.getReferenceHeight(), myTeam ? -1 : 1);
+    p2.resetForRound(myTeam ? 200 : 900, groundFeetY - p2.getReferenceHeight(), myTeam ? 1 : -1);
   }
 
   /** Nocaute: um instante de hit-stop, câmera lenta (mais longa se a luta acabou) e aproximação da câmera no derrubado. Só apresentação. */
@@ -810,10 +819,80 @@ export function BattleScreen() {
     }
   };
 
+  /** Os outros do duelo, copiados do aparelho deles. O primeiro adversário é o p2 (barra de vida da direita). */
+  const pvpRef = useRef({ others: new Map<string, { f: Fighter; mem: Puppet; foe: boolean; w?: Power }>(), main: createPuppet(), power: undefined as Power | undefined, clock: 0, since: Date.now(), heard: false, over: false, gaveUp: false });
+  useEffect(() => {
+    if (!pvp) return;
+    raid.states.clear();
+    // Sair da tela no meio do duelo é desistir.
+    return () => {
+      if (!pvpRef.current.over) duelAction('lost');
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const giveUp = () => {
+    if (pvpRef.current.gaveUp) return;
+    pvpRef.current.gaveUp = true;
+    duelAction('lost');
+  };
+  /** Vida somada de um time (o meu lutador e os bonecos). */
+  const teamHealth = (team: number) =>
+    duel.teams[team].reduce((sum, id) => {
+      const f = id === myId() ? p1 : id === foeIds[0] ? p2 : pvpRef.current.others.get(id)?.f;
+      return sum + (f ? Math.max(0, f.health / f.maxHealth) : 1);
+    }, 0);
+  const stepPvp = (realDt: number) => {
+    const r = pvpRef.current;
+    const me = myId();
+    if (!r.over) {
+      if (duel.result !== null) {
+        r.over = true;
+        setPaused(false);
+        if (duel.result) {
+          p2.health = 0;
+          p2.isKO = true;
+          p2.setState('ko');
+        }
+        endRound(duel.result);
+      } else if (online.status !== 'on' || (!r.heard && Date.now() - r.since > 10000)) {
+        r.over = true;
+        if (online.status === 'on') duelAction('lost'); // o adversário não apareceu: encerra o duelo no host, sem ninguém preso
+        setPaused(false);
+        setRaidCancelled(true);
+      }
+    }
+    p1.name = myName() || p1.name;
+    for (const id of [...duel.teams[0], ...duel.teams[1]]) {
+      const st = id === me ? undefined : raid.states.get(id);
+      if (!st) continue;
+      r.heard = true;
+      const main = id === foeIds[0];
+      let other = r.others.get(id);
+      if (!main && !other) r.others.set(id, (other = { f: createFighter(st.s.p.c, getLayoutAspect(st.s.p.c)), mem: createPuppet(), foe: foeIds.includes(id) }));
+      const f = main ? p2 : other!.f;
+      applyRemote(f, st.s.p, main ? r.main : other!.mem);
+      f.name = online.peers.get(id)?.name ?? f.name;
+      const w = st.s.w;
+      if (w) {
+        // a força do golpe é a do dono; quem leva calcula o dano
+        Object.assign(f, { strongDamage: w.s, flashDamage: w.f, ultimateDamage: w.u, onHitStatus: w.p });
+        if (main) r.power = w;
+        else other!.w = w;
+      }
+    }
+    r.clock += realDt;
+    if (r.clock >= 50) {
+      r.clock = 0;
+      const gear = plain ? { damageMult: 1, critChance: 0 } : getGear();
+      sendRaidState({ p: packFighter(p1), w: { s: p1.strongDamage, f: p1.flashDamage, u: p1.ultimateDamage, d: gear.damageMult, c: gear.critChance, p: p1.onHitStatus } });
+    }
+  };
+
   useGameLoop((realDt) => {
     if (paused) return;
     if (raidCancelled) return;
     if (group) stepRaid(realDt);
+    if (pvp) stepPvp(realDt);
     // Relógio do juice: hit-stop e câmera lenta escalam o tempo do quadro (0 = congelado). Os efeitos de apresentação seguem em tempo real.
     const timeScale = timeRef.step(realDt);
     const dt = realDt * timeScale;
@@ -867,10 +946,15 @@ export function BattleScreen() {
       roundTimerRef.current -= dt;
       if (roundTimerRef.current <= 0) {
         roundTimerRef.current = 0;
-        if (!group) timeUp();
+        if (pvp) {
+          // tempo esgotado: perde o time com menos vida (empate: o segundo)
+          const mine = teamHealth(myTeam);
+          const theirs = teamHealth(1 - myTeam);
+          if (mine < theirs || (mine === theirs && myTeam === 1)) giveUp();
+        } else if (!group) timeUp();
         else if (!remoteBoss) endRaid(false);
         tick((n) => n + 1);
-        if (!remoteBoss) return;
+        if (!remoteBoss && !pvp) return;
       }
       const newSeconds = Math.max(0, Math.ceil(roundTimerRef.current / 1000));
       if (newSeconds !== seconds) setSeconds(newSeconds);
@@ -966,7 +1050,7 @@ export function BattleScreen() {
             }
           }
         }
-      } else if (!p2IsCpu) {
+      } else if (!p2IsCpu && !pvp) {
         if (held2.current.shield) p2.startShield();
         else p2.stopShield();
         if (p2.canAct()) {
@@ -979,14 +1063,14 @@ export function BattleScreen() {
       }
 
       p1.update(dt, frameScale);
-      if (remoteBoss) p2.tickVisuals(dt);
+      if (remoteBoss || pvp) p2.tickVisuals(dt);
       else p2.update(dt, frameScale);
       clampArena(p1);
-      if (!remoteBoss) clampArena(p2);
+      if (!remoteBoss && !pvp) clampArena(p2);
       if (!(group && p1.isKO)) resolveSeparation(p1, p2);
 
       // Boss phase 2 at 50% health: faster, harder, full energy, a short invulnerable roar.
-      if (!remoteBoss && p2.hasPhases && p2Key !== 'sea_beast' && p2.phase === 1 && !p2.isKO && p2.health <= p2.maxHealth * 0.5) {
+      if (!remoteBoss && !pvp && p2.hasPhases && p2Key !== 'sea_beast' && p2.phase === 1 && !p2.isKO && p2.health <= p2.maxHealth * 0.5) {
         p2.enterPhase2();
         cpu.enrage();
         setBanner(`${p2.name}: ${t('boss_phase2')}`);
@@ -997,11 +1081,18 @@ export function BattleScreen() {
         spawnBurst(fxRef.current, { x: p2.x + p2.drawWidth / 2, y: p2.y + p2.getReferenceHeight() / 2, count: 24, speed: 6, life: 700, color: '255,80,40', light: getSettings().lightMode });
       }
 
-      const gear = getGear(); // equipped weapon/shield (see items/gear.ts)
+      // equipped weapon/shield (see items/gear.ts); o desafio de fora do mundo luta sem equipamento
+      const gear = plain ? { ...getGear(), damageMult: 1, guardMult: 1, critChance: 0 } : getGear();
       const hitCtx = (targetKey: string): HitCtx => ({ fx: fxRef.current, light: getSettings().lightMode, critLabel: t('battle_crit'), targetKey, onSupreme: showSupreme, onConfirm: confirmHit, vary: (key) => sfxVarRef.next(key, comboRef.count, { light: getSettings().lightMode }) });
+      const guard = gear.guardMult;
       checkHit(p1, p2, hitCtx('p2'), addEffect, gear.damageMult, gear.critChance);
       lastHitDealt = 0;
-      checkHit(p2, p1, hitCtx('p1'), addEffect, gear.guardMult);
+      checkHit(p2, p1, hitCtx('p1'), addEffect, pvp ? (pvpRef.current.power?.d ?? 1) * guard : guard, pvpRef.current.power?.c ?? 0);
+      for (const o of pvpRef.current.others.values()) {
+        if (!o.foe) continue;
+        checkHit(p1, o.f, hitCtx('p2'), addEffect, gear.damageMult, gear.critChance);
+        checkHit(o.f, p1, hitCtx('p1'), addEffect, (o.w?.d ?? 1) * guard, o.w?.c ?? 0);
+      }
       if (lastHitDealt > 0) tookDamage.current = true; // o jogador tomou um golpe
 
       stepFx(fxRef.current, dt, frameScale);
@@ -1033,6 +1124,8 @@ export function BattleScreen() {
         const standing = (raid.info?.members ?? []).some((id) => id !== myId() && !r.allies.get(id)?.f.isKO);
         if (!remoteBoss && p2.isKO) endRaid(true);
         else if (!remoteBoss && p1.isKO && !standing) endRaid(false);
+      } else if (pvp) {
+        if (p1.isKO) giveUp(); // o host decide quando o time inteiro caiu
       } else if (p1.isKO || p2.isKO) {
         endRound();
       }
@@ -1067,7 +1160,7 @@ export function BattleScreen() {
             setVictoryBanner(true); // o aviso de conquista desce para a base da tela enquanto a faixa de vitória está no alto
           }
           // Sequência de vitórias do VERSUS (revanches seguidas nesta tela). Só lê o resultado; não vale para treino, história nem chefe.
-          if (setup.kind === 'free' && !params.training && p1.roundsWon !== p2.roundsWon) {
+          if (setup.kind === 'free' && !params.training && p1.roundsWon !== p2.roundsWon && !pvp) {
             streakRef.current = nextVersusStreak(streakRef.current, p1.roundsWon > p2.roundsWon ? 'p1' : 'p2');
           }
           if (p1.roundsWon <= p2.roundsWon && chargesFee && !feeRef.current) {
@@ -1367,13 +1460,13 @@ export function BattleScreen() {
         {vt < 0 && [p1, p2].map((f, i) => (
           <FighterShadow key={i} cx={f.x + f.drawWidth / 2} feetY={f.y + f.getReferenceHeight()} groundY={groundFeetY} bodyWidth={f.drawWidth * 0.8} />
         ))}
-        {group && [...raidRef.current.allies].map(([id, a]) => (
+        {live && [...(pvp ? pvpRef.current.others : raidRef.current.allies)].map(([id, a]) => (
           <View key={id} testID={`raid-ally-${a.f.name}`} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: a.f.isKO ? 0.45 : 0.9 }]}>
             <FighterSprite fighter={a.f} />
             <View style={{ position: 'absolute', left: a.f.x, top: a.f.y - 34, width: a.f.drawWidth, alignItems: 'center' }}>
               <Text style={styles.allyName} numberOfLines={1}>{a.f.name}</Text>
               <View style={styles.allyBar}>
-                <View style={{ height: '100%', width: `${Math.max(0, Math.min(1, a.f.health / a.f.maxHealth)) * 100}%`, backgroundColor: '#2ecc71' }} />
+                <View style={{ height: '100%', width: `${Math.max(0, Math.min(1, a.f.health / a.f.maxHealth)) * 100}%`, backgroundColor: 'foe' in a && a.foe ? '#e5484d' : '#2ecc71' }} />
               </View>
             </View>
           </View>
@@ -1437,9 +1530,9 @@ export function BattleScreen() {
         {/* HUD entra junto com o fim da cena de chefe (fora dela fica parado no lugar) */}
         <View testID="battle-hud" pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: cine ? cine.hud : 1, transform: [{ translateY: cine ? -40 * (1 - cine.hud) : 0 }] }]}>
         {vt < 0 && <View style={styles.hudTop}>
-          <HealthBlock fighter={p1} align="left" shown={drainRef.p1.shown} barShake={nearP1.barShake} ultGlow={ultReadyFrame(jClock, jo)} />
+          <HealthBlock fighter={p1} name={p1.name} align="left" shown={drainRef.p1.shown} barShake={nearP1.barShake} ultGlow={ultReadyFrame(jClock, jo)} />
           <Text style={[styles.timer, seconds <= 10 && styles.timerLow]}>{seconds}</Text>
-          <HealthBlock fighter={p2} align="right" shown={drainRef.p2.shown} barShake={nearP2.barShake} ultGlow={p2IsCpu ? undefined : ultReadyFrame(jClock, jo)} />
+          <HealthBlock fighter={p2} name={p2.name} align="right" shown={drainRef.p2.shown} barShake={nearP2.barShake} ultGlow={p2IsCpu ? undefined : ultReadyFrame(jClock, jo)} />
         </View>}
         {vt < 0 && <View style={styles.roundPips}>
           <RoundPips wins={p1.roundsWon} total={ROUNDS_TO_WIN} />
@@ -1556,7 +1649,7 @@ export function BattleScreen() {
 
       {raidCancelled && (
         <View style={styles.overlay} testID="raid-cancelled">
-          <Text style={styles.overlayTitle}>{t('raid_cancelled')}</Text>
+          <Text style={styles.overlayTitle}>{t(pvp ? 'pvp_cancelled' : 'raid_cancelled')}</Text>
           <MenuButton label={t('battle_continue')} onPress={() => router.back()} />
         </View>
       )}
@@ -1633,6 +1726,11 @@ export function BattleScreen() {
                 </>
               )}
             </>
+          ) : pvp ? (
+            <>
+              <Text style={styles.overlayTitle} testID="pvp-result">{t(p1.roundsWon > p2.roundsWon ? 'pvp_won' : 'pvp_lost')}</Text>
+              <MenuButton label={t('battle_continue')} onPress={() => router.back()} />
+            </>
           ) : (
             <>
               {/* contra a CPU, com a faixa de VITÓRIA na tela, o campeão é o jogador: repetir o nome só polui */}
@@ -1667,7 +1765,7 @@ export function BattleScreen() {
 
       {pauseMenu && (
         <View style={styles.overlay}>
-          <Text style={styles.overlayTitle}>{t(group ? 'raid_menu' : 'battle_paused')}</Text>
+          <Text style={styles.overlayTitle}>{t(live ? 'raid_menu' : 'battle_paused')}</Text>
           <MenuButton
             label={t('battle_continue')}
             onPress={() => {
@@ -1675,7 +1773,7 @@ export function BattleScreen() {
             }}
           />
           <View style={{ height: 12 }} />
-          <MenuButton label={isQuestBattle ? t('quest_give_up') : t('battle_exit_menu')} variant="danger" onPress={() => (setup.kind === 'tower' ? leaveTower() : isQuestBattle ? router.back() : router.push('/'))} />
+          <MenuButton label={pvp ? t('pvp_forfeit') : isQuestBattle ? t('quest_give_up') : t('battle_exit_menu')} variant="danger" onPress={() => (setup.kind === 'tower' ? leaveTower() : isQuestBattle || pvp ? router.back() : router.push('/'))} />
         </View>
       )}
 
@@ -1849,7 +1947,8 @@ function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fig
 }
 
 /** `shown` é a barra VISUAL (Smooth Drain); a cor continua vindo da vida real. */
-function HealthBlock({ fighter, align, shown, barShake = 0, ultGlow }: { fighter: Fighter; align: 'left' | 'right'; shown: number; barShake?: number; ultGlow?: { glow: number; scale: number } }) {
+function HealthBlock({ fighter,
+  name, align, shown, barShake = 0, ultGlow }: { fighter: Fighter; name: string; align: 'left' | 'right'; shown: number; barShake?: number; ultGlow?: { glow: number; scale: number } }) {
   const pct = Math.max(0, fighter.health / fighter.maxHealth);
   const energyPct = Math.max(0, fighter.energy / fighter.maxEnergy);
   const healthColor = pct > 0.5 ? '#2ecc71' : pct > 0.25 ? '#f1c40f' : '#e74c3c';
@@ -1860,7 +1959,7 @@ function HealthBlock({ fighter, align, shown, barShake = 0, ultGlow }: { fighter
   return (
     <View style={{ width: 300, alignItems: align === 'left' ? 'flex-start' : 'flex-end', transform: [{ translateX: barShake }] }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <Text style={styles.fighterName}>{fighter.name}</Text>
+        <Text style={styles.fighterName}>{name}</Text>
         {fighter.hasPhases && fighter.phase >= 2 && <GameIcon name="fire" size={16} />}
       </View>
       <View style={styles.barTrack}>

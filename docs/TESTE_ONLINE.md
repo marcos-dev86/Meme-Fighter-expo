@@ -36,6 +36,7 @@ eas build -p android --profile preview
 - VPN desligada, relógio em automático, tela sempre acesa durante o teste.
 - Os dois precisam de internet (a API só apresenta um ao outro; depois o jogo vai direto).
 - O caminho no jogo: tela **MUNDOS** → aba **Amigos**.
+- Cada celular precisa ter **um mundo próprio criado** no modo história: é nele que o progresso do jogador fica salvo.
 
 ## 4. Roteiro (marque o que passou)
 
@@ -51,24 +52,26 @@ Faça o bloco A em cada uma das três redes:
 - [ ] Celular host: **CRIAR SALA** → aparece o código.
 - [ ] Outro: digita o código → **ENTRAR** → os dois nomes aparecem.
 - [ ] Os dois entram no mundo (host no mundo dele; convidado com **ENTRAR NO MUNDO DO HOST**).
+- [ ] Com mais de um mundo salvo, o convidado toca em **Seu progresso** para escolher qual levar.
 - [ ] Um vê o outro andar, com nick, nível, vida e energia.
 - [ ] Ficam 5 minutos conectados sem cair.
 
 **B. Jogo (basta em uma rede)**
 - [ ] Inimigos iguais nos dois; os dois causam dano.
-- [ ] Convidado ganha moeda/XP/item, sai, volta: o progresso continua.
+- [ ] **Progresso separado:** o convidado chega com as moedas, itens e missões dele. O que ganhar ou concluir na visita aparece no save dele (abra o mundo dele depois) e **não** muda nada no host.
+- [ ] No mundo dele, o convidado continua no mesmo lugar onde estava antes da visita.
+- [ ] Inimigo morto com ajuda dos dois: cada um recebe o seu prêmio.
 - [ ] Chefe em grupo: os dois no mundo do host, um desafia um chefe do mapa e o outro toca em **SIM** no convite. Aparece "Grupo: 2/5".
-- [ ] O golpe de quem entrou tira vida do chefe; na vitória os dois recebem prêmio e o chefe conta como vencido no host.
+- [ ] O golpe de quem entrou tira vida do chefe; na vitória cada um recebe o prêmio no próprio save.
 - [ ] Quem desafiou sai pelo menu (**VOLTAR AO MUNDO**): o outro recebe o aviso de luta cancelada.
 - [ ] Com 3 a 5 celulares (se tiver): a luta continua fluida e os aliados aparecem com nome e vida.
-- [ ] Missões: o visitante vê a mesma missão do host. Ele fala com o NPC indicado e a missão avança nos dois; feche o jogo do host e abra de novo para confirmar que ficou salva.
-- [ ] Entrega de item (Mestre Gaspar → Iara): um pega o pacote e o outro entrega.
-- [ ] Luta de missão vencida pelo visitante: a missão conclui no host.
-- [ ] Dentro de uma casa, a conversa do visitante também chega ao host.
-- [ ] NPCs no mesmo lugar e mesma hora do dia nos dois.
-- [ ] O host precisa estar no mundo dele (não no menu) para a missão avançar na hora.
+- [ ] NPCs no mesmo lugar e mesma hora do dia nos dois (o relógio é o do host). Cada um conversa e faz a própria missão.
 - [ ] PvP: os dois desligam o modo seguro e trocam golpes.
-- [ ] Batalha em sala (convite, aceitar, pronto).
+- [ ] Batalha em sala no mapa (convite, aceitar, pronto).
+- [ ] **PvP na arena:** na sala de batalha, o líder toca em **Local: no mapa** até virar **na arena**; os dois confirmam e vão para a tela de luta. Os golpes tiram vida nos dois aparelhos.
+- [ ] Na arena, **pausa → DESISTIR DO DUELO**: o outro vê **VOCÊ VENCEU** e os dois voltam ao mundo.
+- [ ] Desafio **fora do mundo**: os dois na tela **Amigos**, um convida; a luta é na arena, no nível padrão do Versus (sem melhorias nem equipamento).
+- [ ] Com 3 celulares: 2 contra 1 na arena; cada um vê os outros dois.
 
 **C. Amigos (pode ser em redes diferentes)**
 - [ ] **SALVAR NOME** nos dois, um adiciona o outro, o outro aceita.

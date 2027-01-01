@@ -1,7 +1,7 @@
-/** Progresso de cada convidado, guardado DENTRO do save do mundo do host. */
+/** Onde cada convidado parou, guardado no save do host. O progresso dele fica no save dele (`state`: saves antigos). */
 import { registerSaveExt } from '@/game/state/saveExt';
 
-export type Guest = { secret: string; state: any; pos: { x: number; y: number; facing: 'down' } | null };
+export type Guest = { secret: string; state?: unknown; pos: { x: number; y: number; facing: 'down' } | null };
 let guests: Record<string, Guest> = {};
 export const getGuest = (id: string): Guest | undefined => (Object.prototype.hasOwnProperty.call(guests, id) ? guests[id] : undefined);
 export function setGuest(id: string, g: Guest): boolean {

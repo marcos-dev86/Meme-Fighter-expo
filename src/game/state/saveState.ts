@@ -59,8 +59,6 @@ export interface SaveData {
   difficulty: Difficulty;
   /** Which story character this world was created with (older saves = the default one). */
   characterId?: string;
-  /** Só na visita ao mundo de outro jogador (nunca gravado): a história do host. */
-  hostStory?: string;
   createdAt: number;
   savedAt: number;
   playTimeMs: number;
@@ -198,11 +196,45 @@ export async function createWorld(slot: number, name: string, difficulty: Diffic
   return ok ? data : null;
 }
 
+/** Visitando outro jogador: o slot do meu save, que recebe o progresso feito lá. */
+let visitHome: { slot: number; createdAt: number } | null = null;
+/** Estes ficam como estavam no meu mundo: são do lugar (relógio, cais de retorno, visitantes), não do meu progresso. */
+const HOME_EXT = ['time', 'checkpoint', 'guests'];
+
+/** Joga com o progresso de `own` no mundo de outra pessoa (dificuldade e lugar de lá). */
+export function startVisitSession(slot: number, own: SaveData, where: Pick<SaveData, 'difficulty' | 'player'>) {
+  startSession(-1, { ...own, difficulty: isDifficulty(where.difficulty) ? where.difficulty : own.difficulty, player: where.player });
+  visitHome = { slot, createdAt: own.createdAt };
+}
+
+async function saveVisit(home: { slot: number; createdAt: number }): Promise<boolean> {
+  // Fotografa antes de qualquer espera: se outro mundo for carregado enquanto isso, ele não vaza para este slot.
+  const progress = {
+    characterId: getStoryCharacterId(),
+    savedAt: Date.now(),
+    playTimeMs: getPlayTimeMs(),
+    playerState: getPlayerStateSnapshot(),
+    quest: getQuestStateSnapshot(),
+    lore: getLoreStateSnapshot(),
+    explored: getExploredSnapshot(),
+  };
+  const ext = JSON.parse(JSON.stringify(snapshotExts())) as Record<string, unknown>;
+  try {
+    const old = parse(await AsyncStorage.getItem(SLOT_KEY(home.slot)));
+    if (!old || old.createdAt !== home.createdAt) return false; // apagado ou trocado: não recria
+    for (const key of HOME_EXT) ext[key] = old.ext?.[key];
+    return writeSlot(home.slot, { ...old, ...progress, ext });
+  } catch {
+    return false;
+  }
+}
+
 /** Applies a world to every module's in-memory state and makes it the
  * active session. WorldScreen then just reads the start position. */
 export function startSession(slot: number, data: SaveData) {
+  visitHome = null;
   restorePlayerState(data.playerState);
-  restoreQuestState(data.quest, data.characterId ?? DEFAULT_CHARACTER_ID, data.hostStory);
+  restoreQuestState(data.quest, data.characterId ?? DEFAULT_CHARACTER_ID);
   restoreLoreState(data.lore);
   restoreExplored(data.explored);
   restoreExts(data.ext);
@@ -218,7 +250,7 @@ export function startSession(slot: number, data: SaveData) {
 export async function saveGame(player: { x: number; y: number; facing: Direction }): Promise<boolean> {
   const s = getSession();
   if (!s) return false;
-  if (s.slot < 0) return true; // visita ao mundo de outro jogador: nada é gravado aqui
+  if (s.slot < 0) return visitHome ? saveVisit(visitHome) : false;
   const data: SaveData = {
     version: SAVE_VERSION,
     name: s.name,

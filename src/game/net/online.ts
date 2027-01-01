@@ -3,13 +3,12 @@ import { sha256 } from 'js-sha256';
 import { createHost, type Pos } from './hostCore';
 import { PeerConnection } from './rtc';
 import { LAN_CONFIG, lanOnly } from './lan';
-import { applyFlags, readFlags, VISIT_SLOT, type Flags } from './worldSync';
+import { VISIT_SLOT } from './worldSync';
+import { getCycleMs, getDayCount, syncClock } from '@/game/state/timeState';
 import { listSlots, type SaveData } from '@/game/state/saveState';
 import { getSession } from '@/game/state/session';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getGuest, setGuest, type Guest } from './guestStore';
-import { clock, guestApply, guestEvents, hostStoryEvent, resetStory, storySnapshot, type StoryEvent } from './story';
-import { emitNotice } from '@/game/state/questState';
 import { duel, enableSafe, inReach, isSafe, onDuel, queueHit, resetDuel } from './pvp';
 import { createDuels, type DuelOp } from './duels';
 import { createRaids, onRaid, onRaidState, resetRaid, type RaidData, type RaidOp, type RaidState } from './raid';
@@ -17,7 +16,6 @@ let duels: ReturnType<typeof createDuels> | null = null;
 let raids: ReturnType<typeof createRaids> | null = null;
 // Host: entrega a posição de um participante aos outros.
 let relayState: (from: string, s: RaidState) => void = () => {};
-import { getPlayerStateSnapshot } from '@/game/state/playerState';
 
 const API = process.env.EXPO_PUBLIC_API_URL || 'https://server-meme-fighter.vercel.app';
 // Vai dentro do APK: barra scripts simples, mas não quem desmonta o app. Nunca commitar o valor.
@@ -54,13 +52,6 @@ let hostKey = '';
 let session = 0;
 // Mundo da sala: preso ao primeiro pedido, para progresso de um mundo nunca cair em outro.
 let bound: { slot: number; createdAt: number } | null = null;
-let inbox: { w: number; f: Flags }[] = [];
-// Missões: o que os visitantes fizeram (no host) e a última cópia recebida (no visitante).
-let storyInbox: { pid: string; w: number; e: StoryEvent }[] = [];
-let storyIn: { s?: any; at?: any } = {};
-let storySent = '';
-let storyAt = 0;
-let toGuest: (pid: string, msg: object) => void = () => {};
 const pending = new Map<string, Guest>();
 let lastSave = 0;
 let relayHit: (from: string, to: string, dmg: number) => void = () => {};
@@ -68,7 +59,8 @@ let toPeers: any[] = [];
 let onWorld: ((w: World | null) => void) | null = null;
 const reliable = (ch: any, msg: object) => ch?.readyState === 'open' && ch.send(JSON.stringify(msg));
 
-type World = SaveData & { mine?: Omit<Guest, 'secret'> };
+/** Do mundo do host só saem o que é do mundo: dificuldade, onde nascer e onde você parou. Progresso é de cada um. */
+export type World = Pick<SaveData, 'difficulty' | 'player'>;
 async function hostWorld(pid: string, key: string): Promise<World | null> {
   const s = getSession();
   if (!bound && s && s.slot >= 0) bound = { slot: s.slot, createdAt: s.createdAt };
@@ -77,72 +69,30 @@ async function hostWorld(pid: string, key: string): Promise<World | null> {
   const live = getSession()?.createdAt === bound.createdAt ? getGuest(pid) : undefined;
   const rec = pending.get(pid) ?? live ?? (data.ext?.guests as Record<string, Guest> | undefined)?.[pid];
   if (rec && rec.secret !== key) return null;
-  // Os registros dos outros convidados (com segredos) nunca saem do host.
-  return { ...data, ext: { ...data.ext, guests: {} }, mine: rec && { state: rec.state, pos: rec.pos } };
+  return { difficulty: data.difficulty, player: rec?.pos ?? data.player };
 }
-/** Convidado pede a cópia do mundo. Nulo: o host ainda não entrou no mundo dele. */
+/** Convidado pede o mundo. Nulo: o host ainda não entrou no mundo dele. */
 export const requestWorld = () =>
   new Promise<World | null>((done) => {
     onWorld = done;
-    resetStory();
-    storyIn = {};
     reliable(toPeers[0], { k: 'world?' });
     setTimeout(() => done(null), 8000);
   });
-/** Chamado dentro do mundo. No host, devolve quantas conquistas novas precisam ser salvas. */
+/** Chamado dentro do mundo. No host, grava onde cada visitante parou e devolve se há o que salvar. */
 export function syncWorld(pos?: { x: number; y: number }): number {
   const s = getSession();
   if (online.status !== 'on' || !s) return 0;
-  const mine = online.isHost ? bound?.createdAt === s.createdAt && s.slot >= 0 : s.slot === VISIT_SLOT;
-  if (!mine) return 0;
-  let n = 0;
-  if (online.isHost) {
-    let moved = false;
-    pending.forEach((g, pid) => (moved = setGuest(pid, g) || moved));
-    pending.clear();
-    if (moved && Date.now() - lastSave > 10000) {
-      lastSave = Date.now();
-      n++;
-    }
-  } else if (pos) reliable(toPeers[0], { k: 'me', state: getPlayerStateSnapshot(), pos: { ...pos, facing: 'down' } });
-  for (const m of inbox.splice(0)) if (m.w === s.createdAt) n += applyFlags(m.f);
-  const msg = { k: 'flags', w: s.createdAt, f: readFlags() };
-  toPeers.forEach((ch) => reliable(ch, msg));
-  return n;
-}
-/**
- * Missões e NPCs iguais para todos. Chamado pela tela do mundo (também dentro das casas) algumas vezes por segundo.
- * No host devolve quantas mudanças precisam ser salvas.
- */
-export function storyStep(): number {
-  const s = getSession();
-  if (online.status !== 'on' || !s) return 0;
   if (!online.isHost) {
-    if (s.slot !== VISIT_SLOT) return 0;
-    if (storyIn.s || storyIn.at) guestApply(storyIn.s, storyIn.at);
-    storyIn = {};
-    for (const e of guestEvents()) reliable(toPeers[0], { k: 'story', w: s.createdAt, e });
+    if (s.slot === VISIT_SLOT && pos) reliable(toPeers[0], { k: 'me', pos: { ...pos, facing: 'down' } });
     return 0;
   }
   if (bound?.createdAt !== s.createdAt || s.slot < 0) return 0;
-  let n = 0;
-  const events = storyInbox.splice(0);
-  for (const m of events) {
-    if (m.w !== s.createdAt) continue;
-    const r = hostStoryEvent(m.e);
-    if (r.changed) n++;
-    r.refused.forEach((no) => toGuest(m.pid, { k: 'story', no }));
-  }
-  if (toPeers.length && (events.length || Date.now() - storyAt >= 1000)) {
-    storyAt = Date.now();
-    const snap = storySnapshot();
-    const json = JSON.stringify(snap);
-    // O relógio vai sempre (NPCs no mesmo lugar); as missões, só quando mudam.
-    const msg = { k: 'story', s: json === storySent ? undefined : snap, at: clock() };
-    storySent = json;
-    toPeers.forEach((ch) => reliable(ch, msg));
-  }
-  return n;
+  let moved = false;
+  pending.forEach((g, pid) => (moved = setGuest(pid, { ...getGuest(pid), ...g }) || moved));
+  pending.clear();
+  if (!moved || Date.now() - lastSave <= 10000) return 0;
+  lastSave = Date.now();
+  return 1;
 }
 let retries = 0;
 const FINAL = ['full', 'denied', 'no_room', 'no_webrtc'];
@@ -211,10 +161,10 @@ export async function checkInbox(): Promise<Inbox | null> {
 }
 export const answerInvite = (from: string, accept: boolean) => api({ op: 'respond', me: mail, from, accept });
 
-export function duelAction(op: DuelOp, other: string = id) {
+export function duelAction(op: DuelOp, other: string = id, outside = false) {
   if (op === 'accept' || op === 'decline') duel.incoming = '';
-  if (online.isHost) duels?.handle(id, op, other);
-  else reliable(toPeers[0], { k: 'duel', op, other });
+  if (online.isHost) duels?.handle(id, op, other, outside);
+  else reliable(toPeers[0], { k: 'duel', op, other, out: outside });
   changed();
 }
 
@@ -248,12 +198,6 @@ export function leave(error = '') {
   if (hostKey) api({ op: 'close', code: online.code, key: hostKey }).catch(() => {});
   hostKey = '';
   bound = null;
-  inbox = [];
-  storyInbox = [];
-  storyIn = {};
-  storySent = '';
-  toGuest = () => {};
-  resetStory();
   enableSafe();
   resetDuel();
   coop.hits = [];
@@ -307,7 +251,6 @@ export async function hostRoom(name: string) {
             if (!res.ok || m.id !== pid) return send(channel, { k: 'no', reason: res.ok ? 'denied' : res.reason });
             guests.set(pid, { pc, seen: Date.now(), name: String(m.name).slice(0, 18), char: '', x: 0, y: 0, here: false, key: String(m.secret) });
             send(channel, { k: 'welcome' });
-            storySent = '';
             toPeers = [...toPeers.filter((c) => c !== (old as any)?.safe), channel];
             (guests.get(pid) as any).safe = channel;
             const now = raids?.current();
@@ -323,14 +266,11 @@ export async function hostRoom(name: string) {
           }
           if (m.k === 'ping') send(channel, { k: 'pong', t: m.t });
           if (m.k === 'world?') {
-            storySent = ''; // quem está chegando recebe as missões de novo
             hostWorld(pid, g.key).then((data) => reliable(channel, { k: 'world', data })).catch(() => {});
           }
-          if (m.k === 'story' && m.e && typeof m.e.t === 'string' && data.length < 300 && storyInbox.length < 100) storyInbox.push({ pid, w: m.w, e: m.e });
-          if (m.k === 'flags' && inbox.length < 50) inbox.push(m);
-          if (m.k === 'me' && data.length < 20000 && m.state && typeof m.state.coins === 'number') pending.set(pid, { secret: g.key, state: m.state, pos: m.pos ?? null });
+          if (m.k === 'me' && data.length < 200 && Number.isFinite(m.pos?.x) && Number.isFinite(m.pos?.y)) pending.set(pid, { secret: g.key, pos: { x: m.pos.x, y: m.pos.y, facing: 'down' } });
           if (m.k === 'hit') relayHit(pid, String(m.to), Number(m.dmg));
-          if (m.k === 'duel') duels?.handle(pid, m.op, String(m.other));
+          if (m.k === 'duel') duels?.handle(pid, m.op, String(m.other), !!m.out);
           if (m.k === 'raid') raids?.handle(pid, m.op, m.data ?? {});
           if (m.k === 'r' && m.s?.p) relayState(pid, m.s);
           if (m.k === 'p') {
@@ -344,7 +284,6 @@ export async function hostRoom(name: string) {
       await pc.setLocalDescription(await pc.createAnswer());
       await api({ op: 'reply', code: room.code, key: room.key, peer: pid, answer: lanOnly(await gathered(pc)) });
     };
-    toGuest = (to, msg) => reliable((guests.get(to) as any)?.safe, msg);
     duels = createDuels(
       (to, e) => {
         if (to === id) return void (onDuel(e, id), changed());
@@ -358,7 +297,7 @@ export async function hostRoom(name: string) {
       () => [id, ...guests.keys()],
     );
     relayState = (from, s) =>
-      raids?.peers(from).forEach((to) => (to === id ? onRaidState(from, s) : send(guests.get(to)?.fast, { k: 'r', from, s })));
+      [...(raids?.peers(from) ?? []), ...(duels?.peers(from) ?? [])].forEach((to) => (to === id ? onRaidState(from, s) : send(guests.get(to)?.fast, { k: 'r', from, s })));
     const lastHit = new Map<string, number>();
     relayHit = (from, to, dmg) => {
       const at = (p: string) => (p === id ? me : guests.get(p));
@@ -375,6 +314,11 @@ export async function hostRoom(name: string) {
     };
     const busy = new Set<string>();
     timers.push(
+      setInterval(() => {
+        const s = getSession();
+        if (!bound || s?.createdAt !== bound.createdAt || s.slot < 0) return;
+        toPeers.forEach((ch) => reliable(ch, { k: 'clock', ms: getCycleMs(), day: getDayCount() }));
+      }, 1000),
       setInterval(async () => {
         const res = await api({ op: 'poll', code: room.code, key: room.key }).catch(() => null);
         for (const o of res?.offers ?? []) {
@@ -433,12 +377,8 @@ export async function joinRoom(code: string, name: string, again = false) {
       if (m.k === 'duel') return void (onDuel(m.e, id), changed());
       if (m.k === 'world') return onWorld?.(m.data ?? null);
       if (m.k === 'raid') return void (onRaid(m.e), changed());
-      if (m.k === 'flags') return void (inbox = [m]);
-      if (m.k === 'story') {
-        if (m.no) return emitNotice(String(m.no).slice(0, 120));
-        storyIn = { s: m.s ?? storyIn.s, at: m.at };
-        return;
-      }
+      // O relógio é do mundo do host (NPCs no mesmo lugar nos dois); só mexe enquanto estou de visita.
+      if (m.k === 'clock') return void (getSession()?.slot === VISIT_SLOT && syncClock(Number(m.ms), Number(m.day)));
       toPeers = [safe];
       retries = 0;
       online.status = 'on';

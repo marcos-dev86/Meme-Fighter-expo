@@ -6,16 +6,23 @@ const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH || '/opt/npm-tools/node_modules/playwright');
 const server = await serve(path.resolve(process.argv[2] || 'dist'));
 const browser = await chromium.launch({ args: ['--disable-features=WebRtcHideLocalIpsWithMdns'] });
-const open = async (name) => {
+const open = async (name, world = false) => {
   const page = await (await browser.newContext({ viewport: { width: 844, height: 390 } })).newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/slots`);
+  // quem visita precisa de um mundo próprio: é nele que o progresso fica
+  if (world) {
+    await page.getByText('NOVO MUNDO', { exact: true }).first().click();
+    await page.getByText('CRIAR E JOGAR', { exact: true }).click();
+    await page.waitForTimeout(1500);
+    await page.goto(`http://127.0.0.1:${server.address().port}/slots`);
+  }
   await page.getByTestId('friends-tab').click();
   await page.getByLabel('Seu nome').fill(name);
   return page;
 };
 try {
   const host = await open('Ana');
-  const guest = await open('Beto');
+  const guest = await open('Beto', true);
   for (const p of [host, guest]) {
     await p.getByText('SALVAR NOME', { exact: true }).click();
     await p.getByText('Nome salvo. Amigos já podem achar você.').waitFor({ timeout: 15000 });

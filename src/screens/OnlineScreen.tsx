@@ -8,7 +8,8 @@ import { SCREEN_SCENE } from '@/game/menu/sceneArt';
 import { AVATAR_ART } from '@/game/account/avatarArt';
 import { setNickname, useAccount } from '@/game/account/accountState';
 import { askFriend, listFriends, registerName, sendInvite, type Friend, hostRoom, joinRoom, leave, online, requestWorld, subscribe } from '@/game/net/online';
-import { startVisit } from '@/game/net/worldSync';
+import { mySaves, startVisit, type MySave } from '@/game/net/worldSync';
+import { getStoryCharacter } from '@/game/story/characters';
 import { useI18n } from '@/game/i18n/i18n';
 
 export default function OnlineScreen() {
@@ -30,6 +31,11 @@ export default function OnlineScreen() {
   }, []);
   // O código cru (unauthorized, clock, sem internet...) aparece ao lado do aviso genérico, para dar para consertar.
   const [detail, setDetail] = useState('');
+  // De visita eu levo um dos meus mundos: é nele que o progresso fica.
+  const [saves, setSaves] = useState<MySave[]>([]);
+  const [pick, setPick] = useState(0);
+  useEffect(() => void mySaves().then(setSaves), [online.status]);
+  const own = saves.length ? saves[pick % saves.length].data : null;
   const show = (e: Error) => (setDetail(e.message), setStatus(['name_taken', 'bad_name', 'no_player', 'no_name'].includes(e.message) ? e.message : 'online_error'));
   const saveName = () => {
     if (!setNickname(name)) return setStatus('bad_name');
@@ -41,7 +47,10 @@ export default function OnlineScreen() {
     setWait(false);
     const world = await requestWorld();
     if (!world) return setWait(true);
-    await startVisit(world);
+    const list = await mySaves();
+    const mine = list.find((s) => s.data.createdAt === own?.createdAt) ?? list[0];
+    if (!mine) return setSaves([]);
+    startVisit(world, mine);
     router.push('/world');
   };
   useEffect(() => subscribe(() => redraw((n) => n + 1)), []);
@@ -82,7 +91,13 @@ export default function OnlineScreen() {
           <>
             <Text style={styles.code} testID="room-code">{online.code}</Text>
             <Text style={styles.text}>{t(online.isHost ? 'online_play' : 'online_visit_hint')}</Text>
-            {!online.isHost && <MenuButton compact label={t('online_visit')} onPress={visit} />}
+            {!online.isHost && own && (
+              <>
+                <MenuButton compact label={`${t('online_progress')}: ${own.name} · ${getStoryCharacter(own.characterId).name} Lv.${own.playerState.level ?? 1}`} onPress={() => setPick(pick + 1)} />
+                <MenuButton compact label={t('online_visit')} onPress={visit} />
+              </>
+            )}
+            {!online.isHost && !own && <Text style={styles.error}>{t('online_need_save')}</Text>}
             {wait && <Text style={styles.error}>{t('online_no_world')}</Text>}
             <Text style={styles.text} testID="room-players">{[`${who}${online.isHost ? ' (host)' : ''}`, ...[...online.peers.values()].map((p) => p.name)].join(', ')}</Text>
             {online.isHost && (

@@ -44,8 +44,15 @@ try {
   await host.getByText('CRIAR SALA', { exact: true }).click();
   const code = await host.getByTestId('room-code').innerText({ timeout: 15000 });
   await voltar();
-  await host.getByTestId('slot-play-0').click();
   const guest = await open();
+  // o visitante precisa de um mundo próprio: é nele que o progresso fica
+  await guest.goto(`http://127.0.0.1:${server.address().port}/slots`);
+  await guest.getByText('NOVO MUNDO', { exact: true }).first().click();
+  await guest.getByText('CRIAR E JOGAR', { exact: true }).click();
+  await guest.waitForTimeout(1500);
+  await guest.goto(`http://127.0.0.1:${server.address().port}/slots`);
+  await guest.getByTestId('friends-tab').click();
+  await host.getByTestId('slot-play-0').click();
   await guest.getByLabel('Código da sala').fill(code);
   await guest.getByText('ENTRAR', { exact: true }).click();
   await guest.getByText('ENTRAR NO MUNDO DO HOST', { exact: true }).click({ timeout: 30000 });
@@ -57,6 +64,8 @@ try {
   console.log('PASS o golpe do convidado tira a vida do inimigo no host');
   await guest.screenshot({ path: '/tmp/inimigos.png' });
 } catch (e) {
+  let i = 0;
+  for (const c of browser.contexts()) for (const p of c.pages()) await p.screenshot({ path: `/tmp/inimigos-falha${i++}.png` });
   console.log('FAIL', e.message.slice(0, 300));
   process.exitCode = 1;
 } finally {

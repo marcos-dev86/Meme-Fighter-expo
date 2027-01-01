@@ -38,6 +38,11 @@ try {
   await host.getByText('PULAR TUTORIAL ›').first().click({ timeout: 5000 }).catch(() => {});
 
   const guest = await open();
+  // o visitante precisa de um mundo próprio: é nele que o progresso fica
+  await guest.getByText('NOVO MUNDO', { exact: true }).first().click();
+  await guest.getByText('CRIAR E JOGAR', { exact: true }).click();
+  await guest.waitForTimeout(1500);
+  await guest.goto(`http://127.0.0.1:${server.address().port}/slots`);
   await guest.getByTestId('friends-tab').click();
   await guest.getByLabel('Seu nome').fill('Beto');
   await guest.getByLabel('Código da sala').fill(code);
@@ -45,6 +50,7 @@ try {
   await guest.getByText('ENTRAR NO MUNDO DO HOST', { exact: true }).click({ timeout: 30000 });
   await guest.waitForTimeout(4000);
 
+  const moedas = await guest.evaluate(() => JSON.parse(localStorage.getItem('meme_fighter_slot_1_v2')).playerState.coins);
   const challenge = async () => {
     await host.getByText('DESAFIAR', { exact: true }).click({ timeout: 20000 });
     await shot(host, 'oferta');
@@ -94,6 +100,13 @@ try {
   await shot(guest, 'fim-guest');
   if (!(await acabou())) throw new Error('não houve vitória nos dois');
   console.log('PASS vitória e prêmio nos dois');
+  // o prêmio do aliado vai para o save DELE
+  const ler = () => guest.evaluate(() => JSON.parse(localStorage.getItem('meme_fighter_slot_1_v2')));
+  await guest.getByText('CONTINUAR', { exact: true }).last().click();
+  await guest.waitForTimeout(7000);
+  const meu = await ler();
+  if (!(meu.ext.bosses?.defeated?.length && meu.playerState.coins > moedas)) throw new Error(`prêmio do aliado não foi salvo: ${moedas} -> ${meu.playerState.coins}`);
+  console.log('PASS prêmio do aliado salvo no save dele', moedas, '->', meu.playerState.coins);
   if (errors.length) throw new Error(errors[0]);
 } catch (e) {
   let i = 0;

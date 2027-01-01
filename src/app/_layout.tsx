@@ -12,6 +12,7 @@ import { PerfMeter } from '@/game/perf/PerfMeter';
 import { WorldFxGlobal } from '@/game/juicy/WorldJuiceFx';
 import { setLastTouch } from '@/game/juicy/worldFxStore';
 import { InviteToast } from '@/game/net/InviteToast';
+import { PvpGate } from '@/game/net/PvpGate';
 import { AchievementToast } from '@/game/account/AchievementToast';
 import { ShortCutsceneHost } from '@/game/story/ShortCutsceneHost';
 
@@ -68,6 +69,7 @@ export default function RootLayout() {
       <TipBanner />
       <AchievementToast />
       <InviteToast />
+      <PvpGate />
       <ShortCutsceneHost />
       <WorldFxGlobal />
       <PerfMeter />
