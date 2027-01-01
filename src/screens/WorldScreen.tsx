@@ -59,7 +59,7 @@ import { BuildingSprite } from '@/game/world/BuildingSprite';
 import { TowerSprite } from '@/game/world/TowerSprite';
 import { SceneryLayer } from '@/game/world/SceneryLayer';
 import { CapeLayer, HatLayer, getBodySprite, canWearCosmetics, preloadBodySprites, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
-import { useCosmetics } from '@/game/state/cosmeticsState';
+import { getEquipped, useCosmetics } from '@/game/state/cosmeticsState';
 import { OutdoorNpcs } from '@/game/world/OutdoorNpcs';
 import { BossMarkers } from '@/game/world/BossMarkers';
 import { BOSSES, BOSS_BY_ID, isBossDefeated, type BossDef } from '@/game/state/bossState';
@@ -537,7 +537,8 @@ export function WorldScreen() {
 
   const baseRegenRef = useRef(0);
   const fighter = useRef<Fighter>(createFighter(getStoryCharacter(getStoryCharacterId()).fighter, getLayoutAspect(getStoryCharacter(getStoryCharacterId()).fighter))).current;
-  const getMyInfo = useCallback(() => ({ hp: fighter.health / fighter.maxHealth, en: fighter.energy / 100 }), [fighter]);
+  const myJumpRef = useRef({ at: 0, ms: 0, h: 0 }); // o último pulo, para os outros jogadores verem
+  const getMyInfo = useCallback(() => ({ hp: fighter.health / fighter.maxHealth, en: fighter.energy / 100, look: getEquipped(), jump: myJumpRef.current }), [fighter]);
 
   // Overworld enemies (see game/enemies): the manager owns their logic, the
   // loop below drives it, EnemyLayer draws it.
@@ -1206,6 +1207,7 @@ export function WorldScreen() {
     const jm = worldJumpMult(); // Pulo de Pipa (Dogge): pulo mais longo e alto, recarga pela metade
     const jumpMs = JUMP_MS * jm;
     const jumpH = JUMP_HEIGHT * jm;
+    myJumpRef.current = { at: Date.now(), ms: jumpMs, h: jumpH };
     jumpY.value = withSequence(withTiming(-jumpH, { duration: jumpMs * 0.42 }), withTiming(0, { duration: jumpMs * 0.58 }));
     setTimeout(() => {
       jumpingRef.current = false;

@@ -60,11 +60,12 @@ import { captureBattleAmbience } from '@/game/battle/battleContext';
 import { LoadoutMenu } from '@/game/battle/LoadoutMenu';
 import { decodeItems } from '@/game/battle/versusLoadout';
 import { CapeLayer, HatLayer, getBodySprite, preloadBodySprites, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
-import { getEquipped } from '@/game/state/cosmeticsState';
+import { getEquipped, type Equipped } from '@/game/state/cosmeticsState';
 import { BattleSkyOverlay } from '@/game/battle/BattleSkyOverlay';
 import { isBossDefeated } from '@/game/state/bossState';
 import { duelAction, myId, myName, online, raidAction, sendRaidState } from '@/game/net/online';
 import { duel } from '@/game/net/pvp';
+import { safeLook } from '@/game/net/look';
 import { RAID_HP_PER_ALLY, RAID_MAX, RAID_MS, applyFighter as applyRemote, createPuppet, hurtBoss, newStatus, packFighter, pickTarget, raid, type Power, type Puppet } from '@/game/net/raid';
 import { WeatherLayer } from '@/game/world/WeatherLayer';
 import { getSettings, setFightTutorial, useSettings } from '@/game/state/settingsState';
@@ -726,7 +727,7 @@ export function BattleScreen() {
   };
 
   const raidRef = useRef({
-    allies: new Map<string, { f: Fighter; mem: Puppet }>(),
+    allies: new Map<string, { f: Fighter; mem: Puppet; look?: Equipped }>(),
     boss: createPuppet(),
     hp: null as number | null,
     status: {} as Fighter['status'],
@@ -788,6 +789,7 @@ export function BattleScreen() {
         let ally = r.allies.get(id);
         if (!ally) r.allies.set(id, (ally = { f: createFighter(st.s.p.c, getLayoutAspect(st.s.p.c)), mem: createPuppet() }));
         applyRemote(ally.f, st.s.p, ally.mem);
+        ally.look = safeLook(st.s.l);
         ally.f.name = online.peers.get(id)?.name ?? '';
       }
     }
@@ -815,12 +817,12 @@ export function BattleScreen() {
     r.clock += realDt;
     if (r.clock >= 50) {
       r.clock = 0;
-      sendRaidState({ p: packFighter(p1), ...(remoteBoss ? null : { boss: packFighter(p2), t: roundTimerRef.current }) });
+      sendRaidState({ p: packFighter(p1), l: getEquipped(), ...(remoteBoss ? null : { boss: packFighter(p2), t: roundTimerRef.current }) });
     }
   };
 
   /** Os outros do duelo, copiados do aparelho deles. O primeiro adversário é o p2 (barra de vida da direita). */
-  const pvpRef = useRef({ others: new Map<string, { f: Fighter; mem: Puppet; foe: boolean; w?: Power }>(), main: createPuppet(), power: undefined as Power | undefined, clock: 0, since: Date.now(), heard: false, over: false, gaveUp: false });
+  const pvpRef = useRef({ others: new Map<string, { f: Fighter; mem: Puppet; foe: boolean; w?: Power; look?: Equipped }>(), main: createPuppet(), look: undefined as Equipped | undefined, power: undefined as Power | undefined, clock: 0, since: Date.now(), heard: false, over: false, gaveUp: false });
   useEffect(() => {
     if (!pvp) return;
     raid.states.clear();
@@ -871,6 +873,8 @@ export function BattleScreen() {
       if (!main && !other) r.others.set(id, (other = { f: createFighter(st.s.p.c, getLayoutAspect(st.s.p.c)), mem: createPuppet(), foe: foeIds.includes(id) }));
       const f = main ? p2 : other!.f;
       applyRemote(f, st.s.p, main ? r.main : other!.mem);
+      if (main) r.look = safeLook(st.s.l);
+      else other!.look = safeLook(st.s.l);
       f.name = online.peers.get(id)?.name ?? f.name;
       const w = st.s.w;
       if (w) {
@@ -884,7 +888,7 @@ export function BattleScreen() {
     if (r.clock >= 50) {
       r.clock = 0;
       const gear = plain ? { damageMult: 1, critChance: 0 } : getGear();
-      sendRaidState({ p: packFighter(p1), w: { s: p1.strongDamage, f: p1.flashDamage, u: p1.ultimateDamage, d: gear.damageMult, c: gear.critChance, p: p1.onHitStatus } });
+      sendRaidState({ p: packFighter(p1), l: getEquipped(), w: { s: p1.strongDamage, f: p1.flashDamage, u: p1.ultimateDamage, d: gear.damageMult, c: gear.critChance, p: p1.onHitStatus } });
     }
   };
 
@@ -1462,7 +1466,7 @@ export function BattleScreen() {
         ))}
         {live && [...(pvp ? pvpRef.current.others : raidRef.current.allies)].map(([id, a]) => (
           <View key={id} testID={`raid-ally-${a.f.name}`} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: a.f.isKO ? 0.45 : 0.9 }]}>
-            <FighterSprite fighter={a.f} />
+            <FighterSprite fighter={a.f} look={a.look} />
             <View style={{ position: 'absolute', left: a.f.x, top: a.f.y - 34, width: a.f.drawWidth, alignItems: 'center' }}>
               <Text style={styles.allyName} numberOfLines={1}>{a.f.name}</Text>
               <View style={styles.allyBar}>
@@ -1472,7 +1476,7 @@ export function BattleScreen() {
           </View>
         ))}
         <FighterSprite fighter={p1} withGear victory={champion === p1 ? vFlip : null} charge={chargePoseOf(p1, jClock, jo)} />
-        {(!cine || cine.visible) && <FighterSprite fighter={p2} victory={champion === p2 ? vFlip : null} charge={cine ? { lift: cine.lift, shiftX: 0, scaleX: cine.scaleX, scaleY: cine.scaleY } : chargePoseOf(p2, jClock, jo)} />}
+        {(!cine || cine.visible) && <FighterSprite fighter={p2} look={pvp ? pvpRef.current.look : undefined} victory={champion === p2 ? vFlip : null} charge={cine ? { lift: cine.lift, shiftX: 0, scaleX: cine.scaleX, scaleY: cine.scaleY } : chargePoseOf(p2, jClock, jo)} />}
         {vt >= 0 && <VictoryFrontLayer t={vt} light={settings.lightMode} cx={vCx} cy={vCy} size={champion.getReferenceHeight() * 0.9} arenaW={ARENA_W} arenaH={ARENA_H} />}
         {ambience && ambience.weather !== 'clear' && settings.weatherParticles && (
           <WeatherLayer width={ARENA_W} height={ARENA_H} weather={ambience.weather} flashKey={0} paused={paused} intensity={settings.lightMode ? 0.25 : 0.55} />
@@ -1820,14 +1824,16 @@ function chargePoseOf(f: Fighter, tMs: number, o: JuiceOpts): PoseFrame {
   return chargePoseFrame(f.characterKey, a.timer / 300, tMs, o);
 }
 
-function FighterSprite({ fighter, withGear, victory, charge = POSE_IDLE }: { fighter: Fighter; withGear?: boolean; victory?: FlipFrame | null; charge?: PoseFrame }) {
+function FighterSprite({ fighter, withGear, look, victory, charge = POSE_IDLE }: { fighter: Fighter; withGear?: boolean; look?: Equipped; victory?: FlipFrame | null; charge?: PoseFrame }) {
   const poseKey = resolvePose(fighter.characterKey, fighter.currentSpriteKey);
-  // Cosméticos (só o jogador, p1): skin troca o sprite; capa fica atrás e chapéu por cima.
-  const cos = withGear && usesOriginalArt(fighter.characterKey, getEquipped(), true) ? getEquipped() : null;
+  // Cosméticos do jogador (p1) ou, no online, de quem o boneco representa (`look`): skin troca o sprite; capa atrás e chapéu por cima.
+  const worn = withGear ? getEquipped() : look;
+  const cos = worn && usesOriginalArt(fighter.characterKey, worn, !!withGear) ? worn : null;
   const skinId = cos ? cos.skin : null;
+  const dressed = !!cos;
   useEffect(() => {
-    if (cos) preloadBodySprites(fighter.characterKey, skinId);
-  }, [cos, fighter.characterKey, skinId]);
+    if (dressed) preloadBodySprites(fighter.characterKey, skinId);
+  }, [dressed, fighter.characterKey, skinId]);
   // Com item visual equipado valem os quadros originais; sem item, os extras.
   const plain = cos ? originalSprite(fighter.characterKey, poseKey) : null;
   const artPose = plain?.pose ?? poseKey;

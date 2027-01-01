@@ -2,15 +2,20 @@
 /** Outros jogadores dentro da cena. Redesenha só a si mesmo, nunca a tela do mundo. */
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import { bodyFrame, getSprite, walkFrames } from '@/game/battle/sprites';
+import { bodyFrame, walkFrames } from '@/game/battle/sprites';
 import { getStoryCharacter } from '@/game/story/characters';
 import { interpolate } from '@/game/net/hostCore';
+import { jumpOffset, safeLook, type Jump } from '@/game/net/look';
+import { CapeLayer, HatLayer, canWearCosmetics, getBodySprite, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { useI18n } from '@/game/i18n/i18n';
 import { online, setMyState, subscribe, syncWorld, myName, type Info } from '@/game/net/online';
 import { saveGame } from '@/game/state/saveState';
 import { disableSafe, isSafe } from '@/game/net/pvp';
 import { getLevel } from '@/game/state/playerState';
 import { getSession } from '@/game/state/session';
+
+/** Quanto a etiqueta sobe para não cobrir o chapéu. */
+const hatLift = (character: string, look?: Info['look']) => (look?.hat && canWearCosmetics(getStoryCharacter(character).fighter) ? 12 : 0);
 
 /** Nick, nível, vida e energia sobre a cabeça. */
 function Tag({ name, info, x, y }: { name: string; info?: Info; x: number; y: number }) {
@@ -28,7 +33,7 @@ function Tag({ name, info, x, y }: { name: string; info?: Info; x: number; y: nu
   );
 }
 
-export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; y: number }; getInfo: () => { hp: number; en: number } }) {
+export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; y: number }; getInfo: () => Pick<Info, 'hp' | 'en' | 'look' | 'jump'> }) {
   const [, tick] = useState(0);
   useEffect(() => {
     setMyState({ char: getSession()?.characterId ?? '' });
@@ -45,6 +50,7 @@ export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; 
     };
   }, [getPos, getInfo]);
   const seen = useRef(new Map<string, { x: number; y: number; left: boolean; moved: number }>());
+  const jumps = useRef(new Map<string, { at: number; start: number; jump: Jump }>());
   const now = Date.now();
   return (
     <>
@@ -60,17 +66,32 @@ export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; 
         const fighter = getStoryCharacter(p.char).fighter;
         const frames = walkFrames(fighter);
         const pose = now - moved < 200 ? frames[Math.floor(now / 150) % frames.length] : 'idle';
-        const size = bodyFrame(fighter, pose, 57, 71.4); // mesma conta do jogador local
+        // Skin, chapéu e capa de quem está do outro lado (com algo vestido valem os quadros originais, como no jogador local).
+        const worn = safeLook(p.info?.look);
+        const dressed = usesOriginalArt(fighter, worn);
+        const size = bodyFrame(fighter, pose, 57, 71.4, dressed); // mesma conta do jogador local
+        const box = { left: (30 - size.width) / 2, top: 42 - size.height, width: size.width, height: size.height };
+        const dir = left ? -1 : 1;
+        // Pulo: começa quando chega um `at` novo e é animado aqui, sem depender de quantos pacotes chegam.
+        const sent = p.info?.jump;
+        let hop = jumps.current.get(p.id);
+        if (!hop && p.info) jumps.current.set(p.id, (hop = { at: sent?.at ?? 0, start: 0, jump: { at: 0, ms: 0, h: 0 } })); // pulo antigo não se repete
+        else if (hop && sent && sent.at > hop.at) Object.assign(hop, { at: sent.at, start: now, jump: sent });
+        const lift = hop ? jumpOffset(now - hop.start, hop.jump) : 0;
         return (
           <Fragment key={p.id}>
-          <Tag name={p.name} info={p.info} x={pos.x} y={pos.y} />
-          <View testID="remote-player" pointerEvents="none" style={{ position: 'absolute', left: pos.x, top: pos.y, width: 30, height: 42, alignItems: 'center', zIndex: 6 }}>
-            <Image source={getSprite(fighter, pose)} resizeMode="contain" style={{ position: 'absolute', bottom: 0, left: (30 - size.width) / 2, width: size.width, height: size.height, transform: [{ scaleX: left ? -1 : 1 }] }} />
+          <Tag name={p.name} info={p.info} x={pos.x} y={pos.y - hatLift(p.char, worn)} />
+          {/* mesma sombra do jogador local: encolhe enquanto sobe */}
+          <View pointerEvents="none" style={{ position: 'absolute', left: pos.x + 2, top: pos.y + 36, width: 26, height: 9, borderRadius: 6, backgroundColor: '#000', zIndex: 5, opacity: 0.35 + lift / 120, transform: [{ scaleX: 1 + lift / 66 }] }} />
+          <View testID="remote-player" pointerEvents="none" style={{ position: 'absolute', left: pos.x, top: pos.y, width: 30, height: 42, zIndex: 6, transform: [{ translateY: lift }] }}>
+            {dressed && <CapeLayer characterKey={fighter} poseKey={pose} box={box} dir={dir} cosmeticId={worn.cape} />}
+            <Image source={getBodySprite(fighter, pose, dressed ? worn.skin : null, dressed)} resizeMode="contain" style={{ position: 'absolute', ...box, transform: [{ scaleX: dir }] }} />
+            {dressed && <HatLayer characterKey={fighter} poseKey={pose} box={box} dir={dir} cosmeticId={worn.hat} />}
           </View>
           </Fragment>
         );
       })}
-      {online.status === 'on' && <Tag name={myName()} info={{ ...getInfo(), lv: getLevel(), safe: isSafe() }} x={getPos().x} y={getPos().y} />}
+      {online.status === 'on' && <Tag name={myName()} info={{ ...getInfo(), lv: getLevel(), safe: isSafe() }} x={getPos().x} y={getPos().y - hatLift(getSession()?.characterId ?? '', getInfo().look)} />}
     </>
   );
 }

@@ -42,6 +42,11 @@ try {
   await guest.getByText('NOVO MUNDO', { exact: true }).first().click();
   await guest.getByText('CRIAR E JOGAR', { exact: true }).click();
   await guest.waitForTimeout(1500);
+  await guest.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('meme_fighter_slot_1_v2'));
+    d.ext.cosmetics = { owned: ['hat_crown'], equipped: { hat: 'hat_crown', cape: null, skin: null } };
+    localStorage.setItem('meme_fighter_slot_1_v2', JSON.stringify(d));
+  });
   await guest.goto(`http://127.0.0.1:${server.address().port}/slots`);
   await guest.getByTestId('friends-tab').click();
   await guest.getByLabel('Seu nome').fill('Beto');
@@ -66,6 +71,9 @@ try {
   await guest.getByTestId('raid-ally-Ana').waitFor();
   console.log('PASS os dois na mesma luta');
   await host.waitForTimeout(1500);
+  const coroa = await host.locator('img[src*="crown"]').evaluateAll((imgs) => imgs.filter((i) => i.parentElement.checkVisibility({ checkVisibilityCSS: true })).length);
+  if (!coroa) throw new Error('o líder não vê o chapéu do aliado na luta');
+  console.log('PASS o líder vê o chapéu do aliado na luta');
   await shot(host, 'host');
   await shot(guest, 'guest');
 

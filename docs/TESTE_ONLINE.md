@@ -54,6 +54,8 @@ Faça o bloco A em cada uma das três redes:
 - [ ] Os dois entram no mundo (host no mundo dele; convidado com **ENTRAR NO MUNDO DO HOST**).
 - [ ] Com mais de um mundo salvo, o convidado toca em **Seu progresso** para escolher qual levar.
 - [ ] Um vê o outro andar, com nick, nível, vida e energia.
+- [ ] Vista skin, chapéu e capa em um dos celulares (Dogge ou Gadigago): o outro vê igual no mapa, andando para os dois lados.
+- [ ] Aperte **PULO**: o outro vê o boneco subir e descer, sem atraso grande nem engasgo.
 - [ ] Ficam 5 minutos conectados sem cair.
 
 **B. Jogo (basta em uma rede)**
@@ -72,6 +74,7 @@ Faça o bloco A em cada uma das três redes:
 - [ ] Na arena, **pausa → DESISTIR DO DUELO**: o outro vê **VOCÊ VENCEU** e os dois voltam ao mundo.
 - [ ] Desafio **fora do mundo**: os dois na tela **Amigos**, um convida; a luta é na arena, no nível padrão do Versus (sem melhorias nem equipamento).
 - [ ] Com 3 celulares: 2 contra 1 na arena; cada um vê os outros dois.
+- [ ] Na arena e no chefe em grupo, os outros aparecem com a skin, o chapéu e a capa deles (arma e escudo na mão ainda não aparecem para os outros).
 
 **C. Amigos (pode ser em redes diferentes)**
 - [ ] **SALVAR NOME** nos dois, um adiciona o outro, o outro aceita.

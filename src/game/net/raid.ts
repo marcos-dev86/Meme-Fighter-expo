@@ -2,6 +2,7 @@
  * Chefe em grupo (até 5). Quem desafia (o líder) roda o chefe no próprio aparelho; o host da sala só controla quem
  * participa e repassa as mensagens. Cada aparelho move o seu lutador, calcula os golpes que ele dá e os que leva.
  */
+import type { Equipped } from '@/game/state/cosmeticsState';
 import type { Fighter, AttackType, AttackPhase, CharacterKey, FighterState, StatusKind } from '@/game/battle/Fighter';
 
 export const RAID_MAX = 5;
@@ -73,7 +74,7 @@ export type FighterSnap = {
 /** `t` e `boss` só vêm do líder. */
 /** `w` só no duelo de arena: força do lutador, para o outro aparelho calcular o dano que leva. */
 export type Power = { s: number; f: number; u: number; d: number; c: number; p: unknown[] };
-export type RaidState = { p: FighterSnap; boss?: FighterSnap; t?: number; w?: Power };
+export type RaidState = { p: FighterSnap; boss?: FighterSnap; t?: number; w?: Power; l?: Equipped };
 
 export const raid = {
   info: null as RaidInfo | null,
