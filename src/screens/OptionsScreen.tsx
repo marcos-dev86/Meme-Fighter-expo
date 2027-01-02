@@ -3,7 +3,8 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { ArtBackdrop } from '@/game/menu/ArtBackdrop';
 import { SCREEN_SCENE } from '@/game/menu/sceneArt';
-import { nextComboPreset } from '@/game/juicy/comboManager';
+import { COMBO_MODULES } from '@/game/juicy/comboManager';
+import { MultiSelectDropdown } from '@/game/ui/MultiSelectDropdown';
 import { MenuButton } from '@/game/menu/MenuButton';
 import { Slider } from '@/game/menu/Slider';
 import { SwitchRow } from '@/game/ui/ToggleSwitch';
@@ -17,7 +18,7 @@ import {
   setAmbientVolume,
   setHaptics,
   setTips,
-  setLightMode, setReduceFx, setFightTutorial, setComboPreset, setWeatherParticles, setWaveAnimation, setNightDarkening,
+  setLightMode, setReduceFx, setFightTutorial, setComboMods, setWeatherParticles, setWaveAnimation, setNightDarkening,
   setShortCutscenes,
   setShowPerf,
   setMusicVolume,
@@ -92,13 +93,22 @@ export function OptionsScreen() {
           <SwitchRow testID="opt-light-mode" label={t('opt_light_mode')} note={t('opt_light_mode_note')} value={settings.lightMode} onValueChange={setLightMode} />
           <SwitchRow testID="opt-reduce-fx" label={t('opt_reduce_fx')} note={t('opt_reduce_fx_note')} value={settings.reduceFx} onValueChange={setReduceFx} />
           <SwitchRow testID="opt-fight-tutorial" label={t('opt_fight_tutorial')} note={t('opt_fight_tutorial_note')} value={settings.fightTutorial} onValueChange={setFightTutorial} />
-          <View style={styles.rowBetween}>
-            <View style={styles.rowText}>
-              <Text style={styles.label}>{t('opt_combo_fx')}</Text>
-              <Text style={styles.note}>{t('opt_combo_fx_note')}</Text>
-            </View>
-            <MenuButton compact label={settings.comboPreset === 0 ? t('opt_off') : t(`combo_preset_${settings.comboPreset}`)} variant={settings.comboPreset === 0 ? 'ghost' : 'primary'} onPress={() => setComboPreset(nextComboPreset(settings.comboPreset))} />
-          </View>
+          <MultiSelectDropdown
+            testID="opt-combo"
+            label={t('opt_combo_fx')}
+            note={t('opt_combo_fx_note')}
+            options={COMBO_MODULES.map((id, i) => ({ id, label: t(`combo_preset_${i + 1}`) }))}
+            selected={settings.comboMods}
+            onChange={setComboMods}
+            summary={
+              settings.comboMods.length === 0 ? t('opt_off')
+              : settings.comboMods.length === COMBO_MODULES.length ? t('combo_all')
+              : settings.comboMods.length === 1 ? t(`combo_preset_${COMBO_MODULES.indexOf(settings.comboMods[0]) + 1}`)
+              : t('combo_count').replace('{n}', String(settings.comboMods.length))
+            }
+            allLabel={t('multi_all')}
+            noneLabel={t('multi_none')}
+          />
           <SwitchRow testID="opt-weather" label={t('opt_weather_particles')} note={t('opt_weather_particles_note')} value={settings.weatherParticles} onValueChange={setWeatherParticles} />
           <SwitchRow testID="opt-wave" label={t('opt_wave_anim')} note={t('opt_wave_anim_note')} value={settings.waveAnimation} onValueChange={setWaveAnimation} />
           <SwitchRow testID="opt-night" label={t('opt_night_dark')} note={t('opt_night_dark_note')} value={settings.nightDarkening} onValueChange={setNightDarkening} />
@@ -158,13 +168,10 @@ const styles = StyleSheet.create({
   // painel escuro atrás das páginas de ajustes: o texto continua legível sobre a arte clara, e a rolagem não passa por baixo do VOLTAR
   panel: { backgroundColor: 'rgba(6,8,24,0.8)', borderRadius: 14, padding: 14, paddingBottom: 24, gap: 12, alignItems: 'flex-start' },
   col: { alignItems: 'flex-start', gap: 14, width: '100%', maxWidth: 400 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', gap: 14, width: '100%' },
-  rowText: { flex: 1, gap: 2 },
   csList: { maxHeight: 210 },
   csListContent: { alignItems: 'center', gap: 10 },
   sublabel: { color: '#fff', fontWeight: '700', fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  label: { color: '#FFD700', fontWeight: '700', fontSize: 15 },
   note: { color: '#fff', opacity: 0.72, fontSize: 11, lineHeight: 14 },
   langGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center', maxWidth: 340 },
   chip: {

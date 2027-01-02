@@ -13,6 +13,8 @@ interface Props {
   onTap?: () => void;
   disabled?: boolean;
   testID?: string;
+  /** Nome lido pelo leitor de tela (botões só com desenho). */
+  label?: string;
   style: (state: { pressed: boolean; blocked: boolean }) => StyleProp<ViewStyle>;
   children: React.ReactNode;
 }
@@ -76,6 +78,7 @@ export function HoldButton(props: Props) {
       {...(events as object)}
       testID={props.testID}
       accessibilityRole="button"
+      accessibilityLabel={props.label}
       hitSlop={10}
       style={[props.style({ pressed: held === 'ok', blocked: held === 'blocked' }), Platform.OS === 'web' ? ({ touchAction: 'none', userSelect: 'none', cursor: 'pointer' } as object) : null]}
     >

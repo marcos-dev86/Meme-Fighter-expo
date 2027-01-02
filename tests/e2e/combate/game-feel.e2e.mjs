@@ -93,7 +93,7 @@ async function openBattle(browser, base, p2, extra = '', extraInit = null, p1 = 
   await page.addInitScript(SAMPLER);
   if (extraInit) await page.addInitScript(extraInit.fn, extraInit.arg);
   await page.goto(`${base}/battle?p1=${p1}&p2=${p2}&p2Control=cpu&stageKey=stage_1${extra}`, { waitUntil: 'load' });
-  await page.getByText('FLASH', { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByTestId('btn-flash').waitFor({ timeout: 30000 });
   await waitHydrated(page);
   // PREEXISTENTE (também no código original, só na exportação web): com o oponente padrão (gadigago) a hidratação não remonta a tela e o
   // useWindowDimensions fica em 0x0, deixando a arena em scale(0). Um resize da janela DEPOIS de hidratar corrige; aqui só medimos e cutucamos.
@@ -123,9 +123,9 @@ async function fightFor(page, ms, { strong = true } = {}) {
   let i = 0;
   while (Date.now() - t0 < ms) {
     if (i % 3 === 1) await walkRight(page, 260);
-    await page.getByText('FLASH', { exact: true }).click({ timeout: 1000, force: true }).catch(() => {});
-    if (strong && i % 3 === 0) await page.getByText('FORTE', { exact: true }).click({ timeout: 1000, force: true }).catch(() => {});
-    if (i % 9 === 0) await page.getByText('SUPER', { exact: true }).click({ timeout: 1000, force: true }).catch(() => {});
+    await page.getByTestId('btn-flash').click({ timeout: 1000, force: true }).catch(() => {});
+    if (strong && i % 3 === 0) await page.getByTestId('btn-strong').click({ timeout: 1000, force: true }).catch(() => {});
+    if (i % 9 === 0) await page.getByTestId('btn-super').click({ timeout: 1000, force: true }).catch(() => {});
     await page.waitForTimeout(110);
     i++;
   }
@@ -175,8 +175,8 @@ async function visualFlash(browser, base, who, outDir) {
     let n = 0;
     while (!stop.v) {
       if (n++ % 3 === 1) await walkRight(page, 260);
-      await page.getByText('FLASH', { exact: true }).click({ timeout: 800, force: true }).catch(() => {});
-      await page.getByText('FORTE', { exact: true }).click({ timeout: 800, force: true }).catch(() => {});
+      await page.getByTestId('btn-flash').click({ timeout: 800, force: true }).catch(() => {});
+      await page.getByTestId('btn-strong').click({ timeout: 800, force: true }).catch(() => {});
       await page.waitForTimeout(90);
     }
   })();
@@ -389,7 +389,7 @@ try {
     if (light) {
       await page.evaluate(() => localStorage.setItem('meme_fighter_settings_v1', JSON.stringify({ lightMode: true })));
       await page.reload({ waitUntil: 'load' });
-      await page.getByText('FLASH', { exact: true }).waitFor({ timeout: 30000 });
+      await page.getByTestId('btn-flash').waitFor({ timeout: 30000 });
     }
     await page.waitForTimeout(1800);
     await page.evaluate(() => (window.__frames.length = 0));

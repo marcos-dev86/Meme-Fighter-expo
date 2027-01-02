@@ -24,7 +24,7 @@ const enterWorld = async (page) => {
   await page.getByText('PULAR TUTORIAL ›').first().click({ timeout: 15000 }).catch(() => {});
 };
 const hp = (page, side) => page.getByTestId(`fight-hp-${side}`).last().boundingBox().then((b) => b?.width ?? 0);
-const forte = (page) => page.getByText('FORTE', { exact: true }).last().click({ timeout: 1000 }).catch(() => {});
+const forte = (page) => page.getByTestId('btn-strong').last().click({ timeout: 1000 }).catch(() => {});
 /** Seta do direcional na tela: direita (162) ou esquerda (42). */
 const hold = async (page, right) => {
   await page.mouse.move(right ? 162 : 42, 283);
@@ -82,7 +82,7 @@ try {
   await shot(host, 'vitoria');
   console.log('PASS desistir dá a vitória ao outro');
   await host.getByText('CONTINUAR', { exact: true }).last().click();
-  for (const p of [host, guest]) await p.getByText('FORTE', { exact: true }).last().waitFor({ timeout: 10000 });
+  for (const p of [host, guest]) await p.getByTestId('btn-strong').last().waitFor({ timeout: 10000 });
   console.log('PASS os dois voltam ao mundo');
 
   // De fora do mundo (tela online): vai direto para a arena, no nível padrão.

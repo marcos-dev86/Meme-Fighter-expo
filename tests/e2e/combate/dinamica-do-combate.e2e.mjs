@@ -63,7 +63,7 @@ async function run(label, settings, ms) {
   await page.waitForTimeout(1200);
   await page.evaluate((s) => localStorage.setItem('meme_fighter_settings_v1', JSON.stringify({ tips: false, shortCutscenes: false, ...s })), settings);
   await page.goto(`${base}/battle?p1=dogge&p2=orc&p2Control=cpu&stageKey=stage_1`, { waitUntil: 'load' });
-  await page.getByText('FLASH', { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByTestId('btn-flash').waitFor({ timeout: 30000 });
   await page.waitForFunction(() => !/ROUND 1|LUTE!/.test(document.body.innerText), null, { timeout: 30000 });
   // PREEXISTENTE da exportação web: se a arena abrir em scale(0), um resize da janela depois de hidratar corrige.
   await page.setViewportSize({ width: 1281, height: 720 });
@@ -81,9 +81,9 @@ async function run(label, settings, ms) {
         await page.mouse.up();
       }
     }
-    await page.getByText('FLASH', { exact: true }).click({ timeout: 1000, force: true }).catch(() => {});
-    if (i % 3 === 0) await page.getByText('FORTE', { exact: true }).click({ timeout: 1000, force: true }).catch(() => {});
-    if (i % 5 === 0) await page.getByText('SUPER', { exact: true }).click({ timeout: 1000, force: true }).catch(() => {});
+    await page.getByTestId('btn-flash').click({ timeout: 1000, force: true }).catch(() => {});
+    if (i % 3 === 0) await page.getByTestId('btn-strong').click({ timeout: 1000, force: true }).catch(() => {});
+    if (i % 5 === 0) await page.getByTestId('btn-super').click({ timeout: 1000, force: true }).catch(() => {});
     await page.waitForTimeout(110);
     i++;
   }

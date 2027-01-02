@@ -80,7 +80,7 @@ try {
     );
   const medida = watch(host);
   await host.waitForTimeout(300);
-  await guest.getByText('PULO', { exact: true }).last().click();
+  await guest.getByTestId('btn-jump').last().click();
   const { up, back } = await medida;
   if (up < 15 || Math.abs(back) > 2) throw new Error(`pulo visto pelo host: subiu ${up}, terminou ${back}`);
   console.log('PASS o pulo aparece na tela do amigo e volta ao chão', Math.round(up));

@@ -55,7 +55,7 @@ Faça o bloco A em cada uma das três redes:
 - [ ] Com mais de um mundo salvo, o convidado toca em **Seu progresso** para escolher qual levar.
 - [ ] Um vê o outro andar, com nick, nível, vida e energia.
 - [ ] Vista skin, chapéu e capa em um dos celulares (Dogge ou Gadigago): o outro vê igual no mapa, andando para os dois lados.
-- [ ] Aperte **PULO**: o outro vê o boneco subir e descer, sem atraso grande nem engasgo.
+- [ ] Aperte o **botão de pulo** (seta para cima): o outro vê o boneco subir e descer, sem atraso grande nem engasgo.
 - [ ] Ficam 5 minutos conectados sem cair.
 
 **B. Jogo (basta em uma rede)**

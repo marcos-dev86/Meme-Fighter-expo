@@ -122,7 +122,7 @@ async function main() {
     page.on('console', (m) => m.type() === 'error' && !/favicon|Failed to load resource|#418/i.test(m.text()) && errors.push(m.text()));
     page.on('response', (r) => r.status() >= 400 && /\.(png|webp|gif|jpe?g)(\?|$)/i.test(r.url()) && bad.push(r.status() + ' ' + r.url()));
     await page.goto(`${base}/battle?p1=dogge&p2Control=cpu&bossId=${bossId}`, { waitUntil: 'load' });
-    await page.getByText('FLASH', { exact: true }).waitFor({ timeout: 30000 });
+    await page.getByTestId('btn-flash').waitFor({ timeout: 30000 });
     await page.waitForTimeout(1500);
     const body = await page.evaluate(() => document.body.innerText);
     await shot(page, `luta_${bossId}.png`);

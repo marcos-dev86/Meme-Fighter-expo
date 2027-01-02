@@ -188,7 +188,7 @@ await page.goto(`${base}/slots`, { waitUntil: 'load' });
 await page.getByText('JOGAR', { exact: true }).first().click({ timeout: 30000 });
 await page.waitForTimeout(2500);
 await page.evaluate(() => { history.pushState({}, '', '/battle?p1=dogge&p2Control=cpu&bossId=boss_sahur'); window.dispatchEvent(new PopStateEvent('popstate', { state: {} })); });
-await page.getByText('FLASH', { exact: true }).waitFor({ timeout: 20000 });
+await page.getByTestId('btn-flash').waitFor({ timeout: 20000 });
 // o jogador não age: a CPU vence 2 rounds; o 2º nocaute abre a tela de derrota
 await page.getByTestId('defeat-overlay').waitFor({ timeout: 150000 });
 check(true, 'perder a luta de história abre a tela de derrota (fase "downed")');
@@ -209,7 +209,7 @@ acc = await account(page);
 check(acc.diamonds === 7 + 2 && acc.stats.revives === 1 && 'revive_1' in acc.achievements, 'reviver custou 3 💎 (+2 💎 da conquista RENASCIDO) e contou como renascimento', `diamonds=${acc.diamonds} revives=${acc.stats.revives}`);
 const p1bar = await page.evaluate(() => [...document.querySelectorAll('div')].filter((d) => { const r = d.getBoundingClientRect(); return /%$/.test(d.style.width || '') && r.x < 330 && r.y < 100 && Math.round(r.height) === 12; }).map((d) => parseFloat(d.style.width)));
 check(p1bar.some((w) => w >= 90), 'voltou com ~100% de vida', JSON.stringify(p1bar));
-check((await page.getByText('FLASH', { exact: true }).count()) > 0, 'controles de luta continuam (mesmo estado da luta)');
+check((await page.getByTestId('btn-flash').count()) > 0, 'controles de luta continuam (mesmo estado da luta)');
 // morre de novo: agora recusa a derrota
 // 2ª derrota: ou o nocaute abre a tela de derrota (aceita), ou o tempo do round acaba e a luta termina direto na tela final
 await page.getByTestId('defeat-overlay').or(page.getByTestId('death-fee')).first().waitFor({ timeout: 170000 });

@@ -3,8 +3,8 @@ import { clamp01, easeInOutSine, easeOutCubic, lerp, mixColor } from './ease';
 /**
  * COMBO JUICY: gerente central do contador de combo da luta (a única fonte de verdade do número).
  *
- * Os 6 efeitos são módulos independentes (`punch`, `shake`, `tiers`, `timer`, `rolling`, `spark`) e os 6 presets de combinação
- * só dizem quais módulos ficam ligados (`COMBO_PRESETS`), então trocar de preset não reescreve nenhum módulo. Tudo é função do
+ * Os 6 efeitos são módulos independentes (`punch`, `shake`, `tiers`, `timer`, `rolling`, `spark`): o jogador marca quantos quiser
+ * nas Opções (os `COMBO_PRESETS` só servem para converter a opção salva por versões antigas). Tudo é função do
  * tempo (o BattleScreen chama `step(dt)` no loop da luta, que já pausa sozinho), então escala, posição e cor do número vêm de um
  * único cálculo por quadro e nenhuma animação disputa com outra.
  *
@@ -40,18 +40,16 @@ export const COMBO_PRESETS: ComboPreset[] = [
   { id: 12, key: 'all_six', modules: ['punch', 'shake', 'tiers', 'timer', 'rolling', 'spark'] },
 ];
 export const COMBO_PRESET_DEFAULT = 12;
-/** 0 = contador desligado (a luta segue sem combo na tela). */
-export const COMBO_PRESET_OFF = 0;
+/** Os 6 efeitos, na ordem em que aparecem nas Opções. Nenhum marcado = contador desligado (a luta segue sem combo na tela). */
+export const COMBO_MODULES: ComboModule[] = ['punch', 'shake', 'tiers', 'timer', 'rolling', 'spark'];
+/** Só o que existe, sem repetir e na ordem fixa. */
+export function cleanModules(v: unknown): ComboModule[] {
+  return COMBO_MODULES.filter((m) => Array.isArray(v) && v.includes(m));
+}
 
 export function presetById(id: number): ComboPreset | null {
   return COMBO_PRESETS.find((p) => p.id === id) ?? null;
 }
-/** Próximo preset no ciclo das Opções: 12 -> 0 (desligado) -> 1 ... -> 12. */
-export function nextComboPreset(id: number): number {
-  if (id >= COMBO_PRESETS.length) return COMBO_PRESET_OFF;
-  return id + 1;
-}
-
 // ---- números da especificação ----
 /** Number Punch: sobe a 150% em 0,05 s e volta em 0,3 s. */
 export const PUNCH_PEAK = 1.5;
@@ -141,8 +139,8 @@ export class ComboManager {
   /** Maior combo desde a criação (a tela de vitória pode citar). */
   best = 0;
   timerLeft = 0;
-  private modules = new Set<ComboModule>(presetById(COMBO_PRESET_DEFAULT)?.modules ?? []);
-  private presetId = COMBO_PRESET_DEFAULT;
+  private list: readonly ComboModule[] = COMBO_MODULES;
+  private modules = new Set<ComboModule>(COMBO_MODULES);
   private light = false;
   private sparks: ComboSpark[] = [];
   private punchAge = Infinity;
@@ -158,21 +156,25 @@ export class ComboManager {
   /** Quantos golpes confirmados já foram registrados no total (para os testes e para o fim do round). */
   confirmed = 0;
 
-  constructor(preset: number = COMBO_PRESET_DEFAULT, light = false) {
-    this.setPreset(preset);
+  constructor(effects: readonly ComboModule[] | number = COMBO_MODULES, light = false) {
+    if (typeof effects === 'number') this.setPreset(effects);
+    else this.setModules(effects);
     this.light = light;
   }
 
-  /** Troca o preset sem mexer no combo em andamento; presetId 0 desliga o contador. */
-  setPreset(id: number) {
-    const p = presetById(id);
-    this.presetId = p ? id : COMBO_PRESET_OFF;
-    this.modules = new Set(p ? p.modules : []);
-    if (!p) this.breakCombo(false);
+  /** Troca os efeitos sem mexer no combo em andamento; lista vazia desliga o contador. */
+  setModules(list: readonly ComboModule[]) {
+    this.list = list;
+    this.modules = new Set(list);
+    if (this.modules.size === 0) this.breakCombo(false);
     if (!this.modules.has('spark')) this.sparks = []; // sem o módulo, nenhuma faísca fica pendente
   }
-  getPreset(): number {
-    return this.presetId;
+  /** A mesma lista recebida (a luta compara para saber se a opção mudou). */
+  getModules(): readonly ComboModule[] {
+    return this.list;
+  }
+  setPreset(id: number) {
+    this.setModules(presetById(id)?.modules ?? []);
   }
   setLight(on: boolean) {
     this.light = on;
@@ -193,7 +195,7 @@ export class ComboManager {
    * Com o módulo de faísca, o número só sobe quando a faísca chega; sem ele, sobe agora.
    */
   confirmHit(origin: { x: number; y: number }) {
-    if (this.presetId === COMBO_PRESET_OFF) return;
+    if (this.modules.size === 0) return;
     this.confirmed += 1;
     if (this.modules.has('spark')) {
       this.sparks.push({ fromX: origin.x, fromY: origin.y, toX: COMBO_ANCHOR.x, toY: COMBO_ANCHOR.y, age: 0 });
@@ -329,7 +331,7 @@ export class ComboManager {
       return { x: p.x, y: p.y, t, trail };
     });
     return {
-      visible: this.presetId !== COMBO_PRESET_OFF && this.count > 0,
+      visible: this.modules.size > 0 && this.count > 0,
       count: this.count,
       scale,
       shakeX,

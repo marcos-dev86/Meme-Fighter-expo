@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { COMBO_MODULES, cleanModules, presetById, type ComboModule } from '@/game/juicy/comboManager';
 
 /**
  * Device-wide game settings (not per save): AUTO SAVE on/off and its
@@ -31,8 +32,8 @@ export interface Settings {
   nightDarkening: boolean;
   /** CUTSCENES CURTAS: vídeos de 4–9 s ao escalar, ganhar no cassino, abrir baú e subir de nível. As de história não dependem disto. */
   shortCutscenes: boolean;
-  /** Efeito do contador de combo na luta (1 a 12, ver juicy/comboManager.ts); 0 = sem contador. */
-  comboPreset: number;
+  /** Efeitos marcados para o contador de combo na luta (ver juicy/comboManager.ts); nenhum = sem contador. */
+  comboMods: ComboModule[];
   /** REDUZIR TREMOR E CLARÃO (acessibilidade): sem tremor de tela, sem clarões brancos fortes, sem zoom e hit-stop. Independente do MODO LEVE. */
   reduceFx: boolean;
   /** DICAS DA PRIMEIRA LUTA: tutorial curto na luta livre e no treino. Desliga sozinho ao concluir ou pular; dá para religar em Opções. */
@@ -42,7 +43,15 @@ export interface Settings {
 }
 
 const KEY = 'meme_fighter_settings_v1';
-let settings: Settings = { autoSave: true, autoSaveSeconds: 30, musicVolume: 0.7, sfxVolume: 0.8, ambientVolume: 0.6, haptics: true, tips: true, showPerf: false, lightMode: false, weatherParticles: true, waveAnimation: true, nightDarkening: true, shortCutscenes: true, comboPreset: 12, reduceFx: false, fightTutorial: true };
+
+/** Versões antigas salvavam um estilo só (`comboPreset`, 0 = desligado): vira a lista de efeitos equivalente. Sem nada salvo: todos. */
+function loadComboMods(d: { comboMods?: unknown; comboPreset?: unknown }): ComboModule[] {
+  if (Array.isArray(d.comboMods)) return cleanModules(d.comboMods);
+  const old = d.comboPreset;
+  if (typeof old === 'number' && old >= 0 && old <= 12) return cleanModules(presetById(Math.round(old))?.modules);
+  return [...COMBO_MODULES];
+}
+let settings: Settings = { autoSave: true, autoSaveSeconds: 30, musicVolume: 0.7, sfxVolume: 0.8, ambientVolume: 0.6, haptics: true, tips: true, showPerf: false, lightMode: false, weatherParticles: true, waveAnimation: true, nightDarkening: true, shortCutscenes: true, comboMods: [...COMBO_MODULES], reduceFx: false, fightTutorial: true };
 let loaded = false;
 const listeners = new Set<() => void>();
 
@@ -76,8 +85,7 @@ async function loadOnce() {
         weatherParticles: d.weatherParticles !== false,
         waveAnimation: d.waveAnimation !== false,
         nightDarkening: d.nightDarkening !== false,
-        // saves antigos não têm a opção: entram com o efeito completo (preset 12)
-        comboPreset: typeof d.comboPreset === 'number' && d.comboPreset >= 0 && d.comboPreset <= 12 ? Math.round(d.comboPreset) : 12,
+        comboMods: loadComboMods(d),
         // saves antigos não têm a opção: entram com os efeitos como sempre foram
         reduceFx: d.reduceFx === true,
         // quem já tinha o arquivo de opções (jogador antigo) não recebe o tutorial sozinho; instalação nova sim
@@ -169,8 +177,8 @@ export function setShortCutscenes(on: boolean) {
   void persist();
 }
 
-export function setComboPreset(id: number) {
-  settings = { ...settings, comboPreset: Math.min(12, Math.max(0, Math.round(id))) };
+export function setComboMods(mods: readonly string[]) {
+  settings = { ...settings, comboMods: cleanModules(mods) };
   notify();
   void persist();
 }

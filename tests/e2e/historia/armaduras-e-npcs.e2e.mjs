@@ -50,7 +50,7 @@ async function battleIdle(browser, base, key) {
   const page = await ctx.newPage();
   const { errors, bad } = watchers(page);
   await page.goto(`${base}/battle?p1=dogge&p2=${key}&p2Control=cpu&stageKey=stage_1`, { waitUntil: 'load' });
-  await page.getByText('FLASH', { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByTestId('btn-flash').waitFor({ timeout: 30000 });
   await page.waitForTimeout(900);
   const dw = drawWidth(key);
   const sizes = await page.evaluate((dw) => {

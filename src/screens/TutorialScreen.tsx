@@ -6,6 +6,8 @@ import { ArtBackdrop } from '@/game/menu/ArtBackdrop';
 import { SCREEN_SCENE } from '@/game/menu/sceneArt';
 import { MenuButton } from '@/game/menu/MenuButton';
 import { ACTION_COLORS, ACTION_LABELS } from '@/game/input/ActionCluster';
+import { PixelIcon } from '@/game/input/PixelIcon';
+import { buttonFill, useControlsLayout } from '@/game/input/controlsLayout';
 import { GameIcon } from '@/game/ui/GameIcon';
 import type { IconName } from '@/game/ui/iconRegistry';
 import { useI18n } from '@/game/i18n/i18n';
@@ -43,6 +45,7 @@ const LEGEND: { id: keyof typeof ACTION_COLORS; text: string }[] = [
 
 export function TutorialScreen() {
   const { t } = useI18n();
+  const controls = useControlsLayout();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ next?: string }>();
@@ -76,12 +79,13 @@ export function TutorialScreen() {
             <View style={styles.legendGrid}>
               {LEGEND.map((l) => (
                 <View key={l.id} style={styles.legendRow}>
-                  <View style={[styles.dot, { backgroundColor: ACTION_COLORS[l.id].bg, borderColor: ACTION_COLORS[l.id].border }]}>
-                    <Text style={[styles.dotText, { color: ACTION_COLORS[l.id].border }]} numberOfLines={1}>
-                      {ACTION_LABELS[l.id]}
-                    </Text>
+                  <View style={[styles.dot, { backgroundColor: buttonFill(controls[l.id].color ?? ACTION_COLORS[l.id]), borderColor: controls[l.id].color ?? ACTION_COLORS[l.id] }]}>
+                    <PixelIcon name={l.id} size={24} color={controls[l.id].color ?? ACTION_COLORS[l.id]} />
                   </View>
-                  <Text style={styles.legendText}>{t(l.text)}</Text>
+                  <Text style={styles.legendText}>
+                    {l.id !== 'shield' && <Text style={styles.legendName}>{ACTION_LABELS[l.id]}: </Text>}
+                    {t(l.text)}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -143,8 +147,8 @@ const styles = StyleSheet.create({
   line: { color: '#fff', fontSize: 14, lineHeight: 20, flex: 1 },
   legendGrid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 8 },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8, width: '48%', minWidth: 230, flexGrow: 1 },
-  dot: { width: 54, height: 30, borderRadius: 15, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  dotText: { fontSize: 10, fontWeight: '800' },
+  dot: { width: 34, height: 34, borderRadius: 17, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  legendName: { fontWeight: '800' },
   legendText: { color: '#fff', fontSize: 12, lineHeight: 15, flex: 1 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6 },
   pip: { width: 8, height: 8, borderRadius: 4, backgroundColor: 'rgba(255,255,255,0.25)' },

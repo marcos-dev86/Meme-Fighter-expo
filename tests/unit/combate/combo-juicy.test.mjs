@@ -37,11 +37,20 @@ describe('presets: 6 efeitos individuais e 6 combinações', () => {
     assert.deepEqual(mods(12), ['punch', 'rolling', 'shake', 'spark', 'tiers', 'timer'], 'All Six = 1 a 6');
     assert.equal(C.COMBO_PRESET_DEFAULT, 12);
   });
-  it('o ciclo das Opções passa por todos e tem o desligado', () => {
-    const seen = [];
-    let id = 12;
-    for (let i = 0; i < 13; i++) { id = C.nextComboPreset(id); seen.push(id); }
-    assert.deepEqual(seen.slice(0, 13), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  it('qualquer mistura dos 6 efeitos conta certo; sem nenhum, não há contador', () => {
+    for (let mask = 0; mask < 64; mask++) {
+      const mods = C.COMBO_MODULES.filter((_, i) => mask & (1 << i));
+      const m = new C.ComboManager(mods);
+      for (let i = 0; i < 6; i++) { m.confirmHit(O); m.step(mods.includes('spark') ? 230 : 10); }
+      assert.equal(m.count, mask ? 6 : 0, mods.join('+'));
+      assert.equal(m.visual().visible, mask > 0, mods.join('+'));
+    }
+    const m = new C.ComboManager(12);
+    hit(m);
+    m.setModules([]);
+    assert.equal(m.count, 0);
+    assert.deepEqual(C.cleanModules(['spark', 'nada', 'punch', 'punch']), ['punch', 'spark']);
+    assert.deepEqual(C.cleanModules('punch'), []);
   });
   it('trocar de preset não mexe no combo em andamento nem nos módulos individuais', () => {
     const m = new C.ComboManager(7);
@@ -353,17 +362,18 @@ describe('integração na luta e nas Opções', () => {
   });
   it('a opção salva, tem migração para saves antigos e aparece nas Opções', () => {
     const st = read('src/game/state/settingsState.ts');
-    assert.match(st, /comboPreset: 12, reduceFx: false, fightTutorial: true \}/);
-    assert.match(st, /d\.comboPreset >= 0 && d\.comboPreset <= 12/);
-    assert.match(st, /export function setComboPreset/);
+    assert.match(st, /comboMods: \[\.\.\.COMBO_MODULES\], reduceFx: false, fightTutorial: true \}/);
+    assert.match(st, /comboMods: loadComboMods\(d\)/);
+    assert.match(st, /export function setComboMods/);
     const op = read('src/screens/OptionsScreen.tsx');
-    assert.match(op, /setComboPreset\(nextComboPreset\(settings\.comboPreset\)\)/);
+    assert.match(op, /<MultiSelectDropdown/);
+    assert.match(op, /onChange=\{setComboMods\}/);
   });
-  it('os 12 nomes de preset, o rótulo e a nota existem nos 5 idiomas, sem travessão', () => {
+  it('os 6 nomes de efeito e os textos da lista existem nos 5 idiomas, sem travessão', () => {
     for (const l of ['pt', 'en', 'es', 'fr', 'ja']) {
       const d = STRINGS_JUICY[l];
-      for (let i = 1; i <= 12; i++) { assert.ok(d[`combo_preset_${i}`], `${l} preset ${i}`); assert.doesNotMatch(d[`combo_preset_${i}`], /[–—]/); }
-      for (const k of ['opt_combo_fx', 'opt_combo_fx_note', 'combo_label']) { assert.ok(d[k], `${l} ${k}`); assert.doesNotMatch(d[k], /[–—]/); }
+      for (let i = 1; i <= 6; i++) { assert.ok(d[`combo_preset_${i}`], `${l} preset ${i}`); assert.doesNotMatch(d[`combo_preset_${i}`], /[–—]/); }
+      for (const k of ['opt_combo_fx', 'opt_combo_fx_note', 'combo_label', 'combo_all', 'combo_count', 'multi_all', 'multi_none']) { assert.ok(d[k], `${l} ${k}`); assert.doesNotMatch(d[k], /[–—]/); }
     }
   });
 });

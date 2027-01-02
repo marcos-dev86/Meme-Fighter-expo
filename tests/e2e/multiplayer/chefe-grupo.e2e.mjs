@@ -90,7 +90,7 @@ try {
   await host.getByText('Grupo: 2/5').waitFor({ timeout: 20000 });
   await host.waitForTimeout(1500);
   const antes = await bossHp(host);
-  const forte = (page) => page.getByText('FORTE', { exact: true }).last().click({ timeout: 1000 }).catch(() => {});
+  const forte = (page) => page.getByTestId('btn-strong').last().click({ timeout: 1000 }).catch(() => {});
   for (let i = 0; i < 25 && (await bossHp(host)) >= antes - 1; i++) {
     await forte(guest);
     await guest.waitForTimeout(500);

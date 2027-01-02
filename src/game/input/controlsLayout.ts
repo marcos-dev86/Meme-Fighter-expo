@@ -265,6 +265,13 @@ export function useItemMenuAnchor(): { left?: number; right?: number; bottom: nu
   return { left: it.cx + it.size / 2 + 10, bottom };
 }
 
+/** Fundo de um botão: a própria cor bem escurecida, para o desenho na cor cheia aparecer sobre qualquer cenário. */
+export function buttonFill(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const dark = (v: number) => Math.round(v * 0.22);
+  return `rgba(${dark((n >> 16) & 255)},${dark((n >> 8) & 255)},${dark(n & 255)},0.72)`;
+}
+
 /** '#RRGGBB' -> 'rgba(r,g,b,a)' */
 export function withAlpha(hex: string, a: number): string {
   const n = parseInt(hex.slice(1), 16);

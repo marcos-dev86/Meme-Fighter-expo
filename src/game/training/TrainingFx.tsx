@@ -1,6 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ACTION_LABELS } from '@/game/input/ActionCluster';
+import { ACTION_COLORS, ACTION_LABELS } from '@/game/input/ActionCluster';
+import { PixelIcon } from '@/game/input/PixelIcon';
+import { useControlsLayout } from '@/game/input/controlsLayout';
 import type { FightTutorial } from './fightTutorial';
 import type { TrainingLog } from './trainingLog';
 
@@ -8,6 +10,7 @@ import type { TrainingLog } from './trainingLog';
 
 export function TutorialPrompt({ tutorial, t, onSkip }: { tutorial: FightTutorial; t: (k: string) => string; onSkip: () => void }) {
   'use no memo'; // lê um objeto mutável (o compilador do React não pode guardar o resultado em cache)
+  const controls = useControlsLayout();
   if (tutorial.done) return null;
   const cur = tutorial.current();
   const praising = tutorial.praising();
@@ -18,6 +21,8 @@ export function TutorialPrompt({ tutorial, t, onSkip }: { tutorial: FightTutoria
         {cur ? (
           <>
             <Text style={styles.tutStep}>{`${tutorial.stepNumber()}/${tutorial.total()}`}</Text>
+            {/* o botão pedido, igual ao da tela */}
+            {cur !== 'move' && <PixelIcon name={cur} size={22} color={controls[cur].color ?? ACTION_COLORS[cur]} />}
             <Text style={styles.tutText} testID="fight-tutorial-text">{t(`ft_${cur}`)}</Text>
           </>
         ) : (

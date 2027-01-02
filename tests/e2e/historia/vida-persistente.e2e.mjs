@@ -26,7 +26,7 @@ const worldBar = () => page.evaluate(() => [...document.querySelectorAll('div')]
 console.log('mundo antes', await worldBar());
 // navegacao do cliente (mantem o estado em memoria): abre a luta de chefe pelo historico
 await page.evaluate(() => { history.pushState({}, '', '/battle?p1=dogge&p2Control=cpu&bossId=boss_sahur'); window.dispatchEvent(new PopStateEvent('popstate', { state: {} })); });
-await page.getByText('FLASH', { exact: true }).waitFor({ timeout: 20000 });
+await page.getByTestId('btn-flash').waitFor({ timeout: 20000 });
 await page.waitForTimeout(3500);
 const bars = await page.evaluate(() => [...document.querySelectorAll('div')].filter((d) => /%$/.test(d.style.width||'') && d.style.height==='100%' && d.style.alignSelf).map(d => ({ w: parseFloat(d.style.width), bg: d.style.backgroundColor, a: d.style.alignSelf })));
 console.log('barras da luta', JSON.stringify(bars));

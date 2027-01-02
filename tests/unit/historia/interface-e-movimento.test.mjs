@@ -75,16 +75,23 @@ describe('anda em UMA direção por vez (sem diagonal)', () => {
 describe('arte da interface nova (recortada do layout enviado)', () => {
   it('todas as peças existem como PNG com transparência e o registro aponta para elas', () => {
     const art = read('src/game/hud/hudArt.ts');
-    for (const n of ['bar_red', 'bar_blue', 'pause', 'coin', 'gem', 'dpad_up', 'dpad_left', 'dpad_right', 'dpad_down']) {
+    for (const n of ['bar_red', 'bar_blue', 'pause', 'coin', 'gem']) {
       const d = png(`assets/ui/hud/${n}.png`);
       assert.ok(d.w >= 20 && d.h >= 15, n);
       assert.equal(d.colorType === 6 || d.colorType === 3, true, `${n} precisa de canal alfa ou paleta`);
       assert.match(art, new RegExp(`${n}: require\\('\\.\\./\\.\\./\\.\\./assets/ui/hud/${n}\\.png'\\)`));
     }
   });
-  it('os 4 botões do direcional têm o mesmo tamanho (cruz simétrica)', () => {
-    const s = ['up', 'left', 'right', 'down'].map((n) => png(`assets/ui/hud/dpad_${n}.png`));
-    for (const d of s) { assert.ok(Math.abs(d.w - s[0].w) <= 3 && Math.abs(d.h - s[0].h) <= 3); }
+  it('o direcional é desenhado na hora: 4 formas com corpo e seta, no mesmo quadro', () => {
+    const src = read('src/game/input/dpadShapes.ts');
+    for (const d of ['up', 'down', 'left', 'right']) {
+      const m = src.match(new RegExp(`${d}: \\{\\s*body: '([^']+)',\\s*arrow: '([^']+)'`));
+      assert.ok(m, d);
+      for (const path of [m[1], m[2]]) {
+        const n = path.match(/\d+/g).map(Number);
+        assert.ok(n.length >= 6 && n.every((v) => v >= 0 && v <= 131), d);
+      }
+    }
   });
   it('barra vermelha (vida) e azul (energia) são faixas largas', () => {
     assert.ok(png('assets/ui/hud/bar_red.png').w / png('assets/ui/hud/bar_red.png').h > 8);
@@ -121,15 +128,15 @@ describe('o HUD do mundo segue o layout da imagem', () => {
     assert.match(c, /up: c\(step, 0\),\s*left: c\(0, step\),\s*right: c\(step \* 2, step\),\s*down: c\(step, step \* 2\),/);
     assert.match(c, /flash: a\('flash'\),\s*shield: a\('shield'\),\s*strong: a\('strong'\),\s*super: a\('super'\),\s*aura: a\('aura'\),\s*item: a\('item'\),/);
   });
-  it('o direcional e a pausa usam a arte nova; recolorir o botão ainda funciona', () => {
+  it('o direcional toma a cor do botão; a pausa usa a arte nova', () => {
     const d = read('src/game/input/DPad.tsx');
-    assert.match(d, /HUD_ART\[`dpad_\$\{dKey\}`\]/);
-    assert.match(d, /withAlpha\(color, 0\.35\)/);
+    assert.match(d, /rect\.layout\.color \?\? DPAD_COLOR/);
+    assert.match(d, /fill=\{color\}/);
     const p = read('src/game/menu/PauseMenu.tsx');
     assert.match(p, /HUD_ART\.pause/);
     assert.match(p, /if \(!rect\.layout\.color\)/);
   });
-  it('a luta usa o mesmo direcional (arte nova), mas SEM a regra de uma direção: pular e andar juntos continuam valendo', () => {
+  it('a luta usa o mesmo direcional, mas SEM a regra de uma direção: pular e andar juntos continuam valendo', () => {
     const b = read('src/screens/BattleScreen.tsx');
     assert.match(b, /import \{ DPad \} from '@\/game\/input\/DPad'/);
     assert.ok(!/useDirectionalInput/.test(b));

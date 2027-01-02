@@ -220,7 +220,7 @@ for (const [url, name] of [['/battle?p1=gadigago&p2Control=cpu&questId=island_bo
   const t0 = Date.now();
   let won = false;
   while (Date.now() - t0 < 120000 && !won) {
-    for (const t of ['FORTE', 'FLASH']) await page.getByText(t, { exact: true }).first().click({ timeout: 300, force: true }).catch(() => {});
+    for (const t of ['btn-strong', 'btn-flash']) await page.getByTestId(t).first().click({ timeout: 300, force: true }).catch(() => {});
     won = (await page.getByTestId('boss-victory-name').count()) > 0;
   }
   await page.mouse.up();

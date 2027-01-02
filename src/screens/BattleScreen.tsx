@@ -375,7 +375,7 @@ export function BattleScreen() {
   // Partículas, números de dano e tremor (ver combatFx.ts). Avançam no loop da luta, que já pausa sozinho.
   const fxRef = useRef<FxState>(createFx());
   /** Combo do jogador (juicy/comboManager.ts): única fonte de verdade do número, dos efeitos e do timer. */
-  const comboRef = useRef(new ComboManager(getSettings().comboPreset, getSettings().lightMode)).current;
+  const comboRef = useRef(new ComboManager(getSettings().comboMods, getSettings().lightMode)).current;
   // Smooth Drain: barras de vida VISUAIS (0,75 s, ease out). Só leem a vida real; nunca a alteram.
   const drainRef = useRef({ p1: new SmoothBar(1), p2: new SmoothBar(1) }).current;
 
@@ -485,7 +485,7 @@ export function BattleScreen() {
   /** Avança o combo no loop da luta (já pausa sozinho) e toca o som quando o número muda de nível de cor. */
   const stepCombo = (dt: number) => {
     const st = getSettings();
-    if (comboRef.getPreset() !== st.comboPreset) comboRef.setPreset(st.comboPreset);
+    if (comboRef.getModules() !== st.comboMods) comboRef.setModules(st.comboMods);
     comboRef.setLight(st.lightMode);
     comboRef.step(dt);
     for (const ev of comboRef.drainEvents()) if (ev.kind === 'tier') playSfx('speed_up', { gain: 0.45, minGapMs: 250 });

@@ -3,7 +3,8 @@ import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } 
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DPad } from '@/game/input/DPad';
-import { ActionCluster } from '@/game/input/ActionCluster';
+import { ActionCluster, ACTION_COLORS } from '@/game/input/ActionCluster';
+import { PixelIcon } from '@/game/input/PixelIcon';
 import { PauseButton } from '@/game/menu/PauseMenu';
 import {
   BUTTON_IDS,
@@ -199,7 +200,14 @@ function Handle({
         selected && styles.handleSelected,
       ]}
     >
-      {hidden && <Text style={styles.ghostLabel}>{LABELS[id]}</Text>}
+      {hidden &&
+        (id in ACTION_COLORS ? (
+          <View style={styles.ghostIcon}>
+            <PixelIcon name={id as keyof typeof ACTION_COLORS} size={rect.size * 0.5} color="#FFFFFF" />
+          </View>
+        ) : (
+          <Text style={styles.ghostLabel}>{LABELS[id]}</Text>
+        ))}
     </View>
   );
 }
@@ -262,5 +270,6 @@ const styles = StyleSheet.create({
   },
   handleGhost: { borderColor: 'rgba(255,255,255,0.5)', backgroundColor: 'rgba(255,255,255,0.06)' },
   handleSelected: { borderColor: '#FFD700', borderStyle: 'solid', borderWidth: 3, backgroundColor: 'rgba(255,215,0,0.1)' },
+  ghostIcon: { opacity: 0.5 },
   ghostLabel: { color: 'rgba(255,255,255,0.6)', fontWeight: '800', fontSize: 11 },
 });

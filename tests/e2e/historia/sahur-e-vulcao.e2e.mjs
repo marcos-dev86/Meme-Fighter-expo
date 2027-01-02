@@ -47,7 +47,7 @@ async function openBattle(browser, base, p1, p2) {
   const page = await ctx.newPage();
   const w = watchers(page);
   await page.goto(`${base}/battle?p1=${p1}&p2=${p2}&p2Control=cpu&stageKey=stage_1`, { waitUntil: 'load' });
-  await page.getByText('FLASH', { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByTestId('btn-flash').waitFor({ timeout: 30000 });
   await page.waitForFunction(() => !/ROUND 1|LUTE!/.test(document.body.innerText), null, { timeout: 30000 }).catch(() => {});
   const zeroed = await page.evaluate(() => [...document.querySelectorAll('div')].some((d) => d.style.width === '1280px' && d.style.height === '720px' && /scale\(0\)/.test(d.style.transform)));
   if (zeroed) { await page.setViewportSize({ width: 1281, height: 720 }); await page.setViewportSize({ width: 1280, height: 720 }); }
@@ -80,7 +80,7 @@ async function battleCase(browser, base, key) {
   const btnR = await page.getByText('▶', { exact: true }).boundingBox().catch(() => null);
   if (btnR) { await page.mouse.move(btnR.x + btnR.width / 2, btnR.y + btnR.height / 2); await page.mouse.down(); }
   while (Date.now() - t0 < 50000) {
-    for (const b of ['FLASH', 'FORTE']) await page.getByText(b, { exact: true }).click({ timeout: 300, force: true }).catch(() => {});
+    for (const b of ['btn-flash', 'btn-strong']) await page.getByTestId(b).click({ timeout: 300, force: true }).catch(() => {});
     for (let i = 0; i < 5; i++) {
       const s = await p2Size(page, DRAW[key]);
       if (s) {
