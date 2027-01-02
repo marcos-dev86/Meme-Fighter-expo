@@ -7,7 +7,6 @@ import { ICON_SOURCES } from '@/game/ui/iconRegistry';
 import { canWearCosmetics, getCosmeticAnchors } from './anchors';
 import { COSMETIC_BY_ID, skinFolder } from './cosmeticDefs';
 import { getEquipped, type Equipped } from '@/game/state/cosmeticsState';
-import { getGear } from '@/game/items/gear';
 
 /** Retângulo (em px) em que a imagem da pose está desenhada, dentro do contêiner do personagem. */
 export interface PoseBox {
@@ -85,12 +84,11 @@ export function HatLayer({ characterKey, poseKey, box, dir, cosmeticId }: LayerP
 export { canWearCosmetics };
 
 /**
- * Dogge e Gadigago só usam a arte original quando há algo preso ao corpo (skin, chapéu, capa e, com `holds`,
- * arma ou escudo), porque os pontos de encaixe foram medidos nela. Sem nada, valem os quadros novos.
+ * Dogge e Gadigago só usam a arte original quando há algo preso ao corpo (skin, chapéu, capa ou a arma e o escudo
+ * de `gear`), porque os pontos de encaixe foram medidos nela. Sem nada, valem os quadros novos.
  */
-export function usesOriginalArt(characterKey: string, worn: Equipped = getEquipped(), holds = false): boolean {
+export function usesOriginalArt(characterKey: string, worn: Equipped = getEquipped(), gear?: { weapon: unknown; shield: unknown }): boolean {
   if (!canWearCosmetics(characterKey)) return false;
-  const gear = holds ? getGear() : null;
   return !!(worn.skin || worn.hat || worn.cape || gear?.weapon || gear?.shield);
 }
 

@@ -1,7 +1,7 @@
 /** Sessão online: o host é o mini servidor; a API só apresenta os aparelhos. */
 import { sha256 } from 'js-sha256';
 import { createHost, type Pos } from './hostCore';
-import type { Jump } from './look';
+import type { Act, Hold, Jump } from './look';
 import type { Equipped } from '@/game/state/cosmeticsState';
 import { PeerConnection } from './rtc';
 import { LAN_CONFIG, lanOnly } from './lan';
@@ -23,7 +23,7 @@ const API = process.env.EXPO_PUBLIC_API_URL || 'https://server-meme-fighter.verc
 // Vai dentro do APK: barra scripts simples, mas não quem desmonta o app. Nunca commitar o valor.
 const APP_KEY = process.env.EXPO_PUBLIC_APP_KEY || '';
 export type Peer = { id: string; name: string; char: string; buffer: Pos[]; host?: boolean; info?: Info };
-export type Info = { hp: number; en: number; lv: number; safe: boolean; visit?: boolean; look?: Equipped; jump?: Jump };
+export type Info = { hp: number; en: number; lv: number; safe: boolean; visit?: boolean; look?: Equipped; hold?: Hold; act?: Act; jump?: Jump };
 export const online = { status: 'off' as 'off' | 'connecting' | 'on' | 'error', error: '', code: '', isHost: false, peers: new Map<string, Peer>(), version: 0, ping: 0 };
 const listeners = new Set<() => void>();
 export const subscribe = (f: () => void) => (listeners.add(f), () => void listeners.delete(f));

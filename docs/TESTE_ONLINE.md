@@ -56,6 +56,9 @@ Faça o bloco A em cada uma das três redes:
 - [ ] Um vê o outro andar, com nick, nível, vida e energia.
 - [ ] Vista skin, chapéu e capa em um dos celulares (Dogge ou Gadigago): o outro vê igual no mapa, andando para os dois lados.
 - [ ] Aperte o **botão de pulo** (seta para cima): o outro vê o boneco subir e descer, sem atraso grande nem engasgo.
+- [ ] Equipe uma **arma e um escudo** em um dos celulares: o outro vê os dois na mão, andando e golpeando.
+- [ ] Um golpeia, levanta o **escudo** e segura a **aura**: o outro vê cada um enquanto durar.
+- [ ] Um usa uma **poção** no mapa e depois atravessa de **barco**: o outro vê o efeito e o barco.
 - [ ] Ficam 5 minutos conectados sem cair.
 
 **B. Jogo (basta em uma rede)**
@@ -74,7 +77,9 @@ Faça o bloco A em cada uma das três redes:
 - [ ] Na arena, **pausa → DESISTIR DO DUELO**: o outro vê **VOCÊ VENCEU** e os dois voltam ao mundo.
 - [ ] Desafio **fora do mundo**: os dois na tela **Amigos**, um convida; a luta é na arena, no nível padrão do Versus (sem melhorias nem equipamento).
 - [ ] Com 3 celulares: 2 contra 1 na arena; cada um vê os outros dois.
-- [ ] Na arena e no chefe em grupo, os outros aparecem com a skin, o chapéu e a capa deles (arma e escudo na mão ainda não aparecem para os outros).
+- [ ] Na arena e no chefe em grupo, os outros aparecem com skin, chapéu, capa, arma e escudo.
+- [ ] No chefe em grupo, um é queimado ou congelado pelo chefe: o outro vê a cor do status nele, e ela some quando acaba.
+- [ ] No 2 contra 1, o clarão branco de quem apanhou apaga logo em seguida.
 
 **C. Amigos (pode ser em redes diferentes)**
 - [ ] **SALVAR NOME** nos dois, um adiciona o outro, o outro aceita.

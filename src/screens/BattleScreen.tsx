@@ -65,8 +65,8 @@ import { BattleSkyOverlay } from '@/game/battle/BattleSkyOverlay';
 import { isBossDefeated } from '@/game/state/bossState';
 import { duelAction, myId, myName, online, raidAction, sendRaidState } from '@/game/net/online';
 import { duel } from '@/game/net/pvp';
-import { safeLook } from '@/game/net/look';
-import { RAID_HP_PER_ALLY, RAID_MAX, RAID_MS, applyFighter as applyRemote, createPuppet, hurtBoss, newStatus, packFighter, pickTarget, raid, type Power, type Puppet } from '@/game/net/raid';
+import { gearOf, holdOf, newCue, safeBurst, safeCue, safeLook, type Cue, type Hold } from '@/game/net/look';
+import { RAID_HP_PER_ALLY, RAID_MAX, RAID_MS, applyFighter as applyRemote, createPuppet, hurtBoss, newStatus, packFighter, pickTarget, raid, type Power, type Puppet, type RaidState } from '@/game/net/raid';
 import { WeatherLayer } from '@/game/world/WeatherLayer';
 import { getSettings, setFightTutorial, useSettings } from '@/game/state/settingsState';
 import { DPad } from '@/game/input/DPad';
@@ -430,9 +430,12 @@ export function BattleScreen() {
   const [seconds, setSeconds] = useState(Math.round(ROUND_TIME_MS / 1000));
   const [roundEndReason, setRoundEndReason] = useState<'ko' | 'time'>('ko');
   const [banner, setBanner] = useState<string | null>(null);
+  /** O último item e a última suprema minha, para os outros aparelhos verem o mesmo efeito. */
+  const myCuesRef = useRef<{ x?: Cue; b?: Cue }>({});
   /** Feedback das supremas: partículas na cor da habilidade, som e (só para o jogador) um aviso curto no topo. */
   const showSupreme = (f: Fighter, events: SupremeEvent[]) => {
     for (const ev of events) {
+      if (f === p1) myCuesRef.current.b = [Date.now(), ev.color];
       spawnBurst(fxRef.current, { x: f.x + f.drawWidth / 2, y: f.y + f.getReferenceHeight() / 2, count: 18, speed: 5, life: 600, color: ev.color, vyBias: -1, light: getSettings().lightMode });
       playSfx(ev.sfx, { gain: 0.8 });
       if (ev.banner && f === p1) {
@@ -727,7 +730,7 @@ export function BattleScreen() {
   };
 
   const raidRef = useRef({
-    allies: new Map<string, { f: Fighter; mem: Puppet; look?: Equipped }>(),
+    allies: new Map<string, Other>(),
     boss: createPuppet(),
     hp: null as number | null,
     status: {} as Fighter['status'],
@@ -771,6 +774,21 @@ export function BattleScreen() {
     finishRaid(win);
   };
 
+  /** Aparência e efeitos que vieram do outro aparelho (`set` é onde guardar quando o boneco é o p2). */
+  const showRemote = (who: Omit<Other, 'mem'> & { set?: Omit<Other, 'f' | 'mem'> }, s: RaidState) => {
+    const keep = who.set ?? who;
+    keep.look = safeLook(s.l);
+    keep.hold = holdOf(gearOf(s.k));
+    const item = safeCue(s.x);
+    if (newCue(keep.item, item?.[0] ?? 0)) {
+      // A bomba estoura no adversário; o resto, em quem usou.
+      const at = item![1] === 'bomb' ? p2 : who.f;
+      addEffect(item![1], at.x + at.drawWidth / 2, at.getHurtbox().y1 + (item![1] === 'bomb' ? 50 : 60), item![1] === 'bomb' ? 150 : 140);
+    }
+    const burst = safeBurst(s.b);
+    if (newCue(keep.burst, burst?.[0] ?? 0)) spawnBurst(fxRef.current, { x: who.f.x + who.f.drawWidth / 2, y: who.f.y + who.f.getReferenceHeight() / 2, count: 18, speed: 5, life: 600, color: burst![1], vyBias: -1, light: getSettings().lightMode });
+  };
+
   /** Troca de estado com os outros aparelhos. Roda em todas as fases, antes da simulação. */
   const stepRaid = (realDt: number) => {
     const r = raidRef.current;
@@ -787,9 +805,10 @@ export function BattleScreen() {
         const st = id === me ? undefined : raid.states.get(id);
         if (!st) continue;
         let ally = r.allies.get(id);
-        if (!ally) r.allies.set(id, (ally = { f: createFighter(st.s.p.c, getLayoutAspect(st.s.p.c)), mem: createPuppet() }));
+        if (!ally) r.allies.set(id, (ally = { f: createFighter(st.s.p.c, getLayoutAspect(st.s.p.c)), mem: createPuppet(), item: {}, burst: {} }));
         applyRemote(ally.f, st.s.p, ally.mem);
-        ally.look = safeLook(st.s.l);
+        showRemote(ally, st.s);
+        ally.f.tickVisuals(realDt);
         ally.f.name = online.peers.get(id)?.name ?? '';
       }
     }
@@ -817,12 +836,12 @@ export function BattleScreen() {
     r.clock += realDt;
     if (r.clock >= 50) {
       r.clock = 0;
-      sendRaidState({ p: packFighter(p1), l: getEquipped(), ...(remoteBoss ? null : { boss: packFighter(p2), t: roundTimerRef.current }) });
+      sendRaidState({ p: packFighter(p1), l: getEquipped(), k: holdOf(getGear()), ...myCuesRef.current, ...(remoteBoss ? null : { boss: packFighter(p2), t: roundTimerRef.current }) });
     }
   };
 
   /** Os outros do duelo, copiados do aparelho deles. O primeiro adversário é o p2 (barra de vida da direita). */
-  const pvpRef = useRef({ others: new Map<string, { f: Fighter; mem: Puppet; foe: boolean; w?: Power; look?: Equipped }>(), main: createPuppet(), look: undefined as Equipped | undefined, power: undefined as Power | undefined, clock: 0, since: Date.now(), heard: false, over: false, gaveUp: false });
+  const pvpRef = useRef({ others: new Map<string, Other & { foe: boolean; w?: Power }>(), main: createPuppet(), mainSeen: { item: {}, burst: {} } as Omit<Other, 'f' | 'mem'>, power: undefined as Power | undefined, clock: 0, since: Date.now(), heard: false, over: false, gaveUp: false });
   useEffect(() => {
     if (!pvp) return;
     raid.states.clear();
@@ -870,11 +889,14 @@ export function BattleScreen() {
       r.heard = true;
       const main = id === foeIds[0];
       let other = r.others.get(id);
-      if (!main && !other) r.others.set(id, (other = { f: createFighter(st.s.p.c, getLayoutAspect(st.s.p.c)), mem: createPuppet(), foe: foeIds.includes(id) }));
+      if (!main && !other) r.others.set(id, (other = { f: createFighter(st.s.p.c, getLayoutAspect(st.s.p.c)), mem: createPuppet(), foe: foeIds.includes(id), item: {}, burst: {} }));
       const f = main ? p2 : other!.f;
       applyRemote(f, st.s.p, main ? r.main : other!.mem);
-      if (main) r.look = safeLook(st.s.l);
-      else other!.look = safeLook(st.s.l);
+      if (main) showRemote({ f: p2, ...r.mainSeen, set: r.mainSeen }, st.s);
+      else {
+        showRemote(other!, st.s);
+        f.tickVisuals(realDt); // o flash do meu golpe nele precisa apagar
+      }
       f.name = online.peers.get(id)?.name ?? f.name;
       const w = st.s.w;
       if (w) {
@@ -888,7 +910,7 @@ export function BattleScreen() {
     if (r.clock >= 50) {
       r.clock = 0;
       const gear = plain ? { damageMult: 1, critChance: 0 } : getGear();
-      sendRaidState({ p: packFighter(p1), l: getEquipped(), w: { s: p1.strongDamage, f: p1.flashDamage, u: p1.ultimateDamage, d: gear.damageMult, c: gear.critChance, p: p1.onHitStatus } });
+      sendRaidState({ p: packFighter(p1), l: getEquipped(), k: holdOf(getGear()), ...myCuesRef.current, w: { s: p1.strongDamage, f: p1.flashDamage, u: p1.ultimateDamage, d: gear.damageMult, c: gear.critChance, p: p1.onHitStatus } });
     }
   };
 
@@ -1333,6 +1355,7 @@ export function BattleScreen() {
     useItemFx(id);
     playSfx(ITEMS[id]?.effects.some((e) => e.kind === 'bomb') ? 'fire' : ITEMS[id]?.effects.some((e) => e.kind === 'heal') ? 'heal' : 'buff_atk');
     const fx = itemEffectName(id);
+    myCuesRef.current.x = [Date.now(), fx];
     if (fx === 'bomb') addEffect('bomb', p2.x + p2.drawWidth / 2, p2.getHurtbox().y1 + 50, 150);
     else addEffect(fx, p1.x + p1.drawWidth / 2, p1.getHurtbox().y1 + 60, 140);
     setItemMenuOpen(false);
@@ -1466,7 +1489,7 @@ export function BattleScreen() {
         ))}
         {live && [...(pvp ? pvpRef.current.others : raidRef.current.allies)].map(([id, a]) => (
           <View key={id} testID={`raid-ally-${a.f.name}`} pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity: a.f.isKO ? 0.45 : 0.9 }]}>
-            <FighterSprite fighter={a.f} look={a.look} />
+            <FighterSprite fighter={a.f} look={a.look} hold={a.hold} charge={chargePoseOf(a.f, jClock, jo)} />
             <View style={{ position: 'absolute', left: a.f.x, top: a.f.y - 34, width: a.f.drawWidth, alignItems: 'center' }}>
               <Text style={styles.allyName} numberOfLines={1}>{a.f.name}</Text>
               <View style={styles.allyBar}>
@@ -1476,7 +1499,7 @@ export function BattleScreen() {
           </View>
         ))}
         <FighterSprite fighter={p1} withGear victory={champion === p1 ? vFlip : null} charge={chargePoseOf(p1, jClock, jo)} />
-        {(!cine || cine.visible) && <FighterSprite fighter={p2} look={pvp ? pvpRef.current.look : undefined} victory={champion === p2 ? vFlip : null} charge={cine ? { lift: cine.lift, shiftX: 0, scaleX: cine.scaleX, scaleY: cine.scaleY } : chargePoseOf(p2, jClock, jo)} />}
+        {(!cine || cine.visible) && <FighterSprite fighter={p2} look={pvp ? pvpRef.current.mainSeen.look : undefined} hold={pvp ? pvpRef.current.mainSeen.hold : undefined} victory={champion === p2 ? vFlip : null} charge={cine ? { lift: cine.lift, shiftX: 0, scaleX: cine.scaleX, scaleY: cine.scaleY } : chargePoseOf(p2, jClock, jo)} />}
         {vt >= 0 && <VictoryFrontLayer t={vt} light={settings.lightMode} cx={vCx} cy={vCy} size={champion.getReferenceHeight() * 0.9} arenaW={ARENA_W} arenaH={ARENA_H} />}
         {ambience && ambience.weather !== 'clear' && settings.weatherParticles && (
           <WeatherLayer width={ARENA_W} height={ARENA_H} weather={ambience.weather} flashKey={0} paused={paused} intensity={settings.lightMode ? 0.25 : 0.55} />
@@ -1817,6 +1840,9 @@ export function BattleScreen() {
   );
 }
 
+/** Outro jogador na luta: o boneco, a aparência recebida e os efeitos já mostrados. */
+type Other = { f: Fighter; mem: Puppet; look?: Equipped; hold?: Hold; item: { last?: number }; burst: { last?: number } };
+
 /** Pose de carga do ultimate, por personagem: só aparência, durante os 300 ms de startup que já existem. */
 function chargePoseOf(f: Fighter, tMs: number, o: JuiceOpts): PoseFrame {
   const a = f.currentAttack;
@@ -1824,11 +1850,13 @@ function chargePoseOf(f: Fighter, tMs: number, o: JuiceOpts): PoseFrame {
   return chargePoseFrame(f.characterKey, a.timer / 300, tMs, o);
 }
 
-function FighterSprite({ fighter, withGear, look, victory, charge = POSE_IDLE }: { fighter: Fighter; withGear?: boolean; look?: Equipped; victory?: FlipFrame | null; charge?: PoseFrame }) {
+function FighterSprite({ fighter, withGear, look, hold, victory, charge = POSE_IDLE }: { fighter: Fighter; withGear?: boolean; look?: Equipped; hold?: Hold; victory?: FlipFrame | null; charge?: PoseFrame }) {
   const poseKey = resolvePose(fighter.characterKey, fighter.currentSpriteKey);
   // Cosméticos do jogador (p1) ou, no online, de quem o boneco representa (`look`): skin troca o sprite; capa atrás e chapéu por cima.
   const worn = withGear ? getEquipped() : look;
-  const cos = worn && usesOriginalArt(fighter.characterKey, worn, !!withGear) ? worn : null;
+  // Arma e escudo: os meus ou, no online, os que o outro aparelho disse estar segurando.
+  const g = withGear ? getGear() : gearOf(hold);
+  const cos = worn && usesOriginalArt(fighter.characterKey, worn, g) ? worn : null;
   const skinId = cos ? cos.skin : null;
   const dressed = !!cos;
   useEffect(() => {
@@ -1864,10 +1892,9 @@ function FighterSprite({ fighter, withGear, look, victory, charge = POSE_IDLE }:
   // Silhueta do quadro atual: o mesmo recorte do sprite, então o flash/tint acompanha o formato de qualquer lutador (dragões inclusive).
   const silhouetteBox = { position: 'absolute' as const, left: xOffset, top: frameTop, width: frameWidth, height: frameHeight };
 
-  // Held weapon/shield (p1 only): pinned to the hand of the current frame.
+  // Held weapon/shield: pinned to the hand of the current frame.
   let gearNode: React.ReactNode = null;
-  if (withGear && canHoldWeapon(fighter.characterKey)) {
-    const g = getGear();
+  if (canHoldWeapon(fighter.characterKey)) {
     const hand = getHandAnchor(fighter.characterKey, poseKey);
     if ((g.weapon || g.shield) && hand) {
       const atk = fighter.currentAttack;
@@ -1922,7 +1949,7 @@ function FighterSprite({ fighter, withGear, look, victory, charge = POSE_IDLE }:
         style={[{ position: 'absolute', left: xOffset, top: frameTop, width: frameWidth, height: frameHeight }, { transform: [{ scaleX: fighter.facing }] }]}
       />
       {cos && <HatLayer characterKey={fighter.characterKey} poseKey={artPose} box={{ left: xOffset, top: frameTop, width: frameWidth, height: frameHeight }} dir={fighter.facing} cosmeticId={cos.hat} />}
-      {withGear && gearNode}
+      {gearNode}
       {STATUS_KINDS.filter((k) => fighter.hasStatus(k)).map((k) => (
         // Tint do status (veneno, gelo...) na silhueta do quadro: com os quadros largos dos sprites novos o retângulo antigo aparecia.
         <Image key={k} source={source} resizeMode="stretch" style={[silhouetteBox, { tintColor: `rgb(${STATUS_COLOR[k]})`, opacity: 0.35, transform: [{ scaleX: fighter.facing }] }]} />

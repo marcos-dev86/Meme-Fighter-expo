@@ -1,4 +1,4 @@
-/** Com dois navegadores: o outro aparece com skin, chapéu e capa, pula na tela do amigo e leva o visual para a arena. */
+/** Com dois navegadores: o outro aparece com skin, chapéu, capa, arma e escudo, mostra golpe, escudo e aura, pula e leva o visual para a arena. */
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { serve } from '../_support/serve.mjs';
@@ -23,7 +23,8 @@ const newWorld = async (page) => {
 };
 /** Imagens desenhadas para o outro jogador (a web guarda o endereço no <img> interno). */
 const drawn = (page) => page.getByTestId('remote-player').first().locator('img').evaluateAll((imgs) => imgs.map((i) => decodeURIComponent(i.src)));
-const wearing = (srcs) => ['crown', 'cape_gold', 'sombra'].filter((part) => srcs.some((s) => s.includes(part)));
+const PARTS = ['crown', 'cape_gold', 'sombra', 'w_sword', 'w_shield'];
+const wearing = (srcs) => PARTS.filter((part) => srcs.some((s) => s.includes(part)));
 try {
   const host = await open();
   await newWorld(host);
@@ -41,6 +42,8 @@ try {
   await guest.evaluate((look) => {
     const d = JSON.parse(localStorage.getItem('meme_fighter_slot_1_v2'));
     d.ext.cosmetics = { owned: Object.values(look), equipped: look };
+    Object.assign(d.playerState.inventory, { w_sword: 1, w_shield: 1 });
+    d.playerState.equipped = ['w_sword', 'w_shield'];
     localStorage.setItem('meme_fighter_slot_1_v2', JSON.stringify(d));
   }, LOOK);
   await guest.goto(`${base}/slots`);
@@ -55,11 +58,52 @@ try {
   await guest.getByTestId('remote-player').waitFor({ timeout: 30000 });
   await host.waitForTimeout(1500);
   const srcs = await drawn(host);
-  if (srcs.length !== 3 || wearing(srcs).length !== 3) throw new Error(`o host vê: ${srcs.join(' | ')}`);
+  if (srcs.length !== PARTS.length || wearing(srcs).length !== PARTS.length) throw new Error(`o host vê: ${srcs.join(' | ')}`);
   const semNada = await drawn(guest);
   if (semNada.length !== 1 || wearing(semNada).length) throw new Error(`o visitante vê no host: ${semNada.join(' | ')}`);
-  console.log('PASS o host vê skin, chapéu e capa do visitante; o host aparece sem nada');
+  console.log('PASS o host vê skin, chapéu, capa, arma e escudo do visitante; o host aparece sem nada');
   await shot(host, 'mundo-host');
+
+  // Segurando escudo, aura e atacando: o amigo vê o mesmo que o dono.
+  const corpo = async () => (await drawn(host)).find((s) => s.includes('sombra'));
+  const hold = async (button, during) => {
+    await guest.getByTestId(`btn-${button}`).last().hover();
+    await guest.mouse.down();
+    await during();
+    await guest.mouse.up();
+  };
+  const parado = await corpo();
+  await hold('shield', async () => {
+    await host.waitForFunction(() => [...document.querySelectorAll('[data-testid="remote-player"] img')].some((i) => i.src.includes('escudo')), null, { timeout: 5000 });
+    await shot(host, 'mundo-escudo');
+  });
+  await host.waitForFunction(() => ![...document.querySelectorAll('[data-testid="remote-player"] img')].some((i) => i.src.includes('escudo')), null, { timeout: 5000 });
+  console.log('PASS o escudo aparece enquanto está levantado e some quando baixa');
+  await hold('aura', async () => {
+    await host.waitForTimeout(600);
+    const brilho = await host.evaluate(() => [...document.querySelectorAll('[data-testid="remote-player"] div')].some((d) => getComputedStyle(d).backgroundColor === 'rgb(255, 179, 0)'));
+    if (!brilho && (await corpo()) === parado) throw new Error('aura: nem o brilho nem a pose de carregar apareceram');
+    await shot(host, 'mundo-aura');
+  });
+  await host.waitForTimeout(500);
+  const golpes = host.evaluate(
+    () =>
+      new Promise((done) => {
+        const seen = new Set();
+        const end = performance.now() + 2500;
+        const frame = () => {
+          for (const i of document.querySelectorAll('[data-testid="remote-player"] img')) if (i.src.includes('sombra')) seen.add(decodeURIComponent(i.src));
+          if (performance.now() < end) requestAnimationFrame(frame);
+          else done([...seen]);
+        };
+        requestAnimationFrame(frame);
+      }),
+  );
+  await host.waitForTimeout(300);
+  await guest.getByTestId('btn-strong').last().click();
+  const poses = await golpes;
+  if (!poses.some((s) => s.includes('strong'))) throw new Error(`golpe forte não apareceu: ${poses.join(' | ')}`);
+  console.log('PASS o golpe do amigo aparece com a pose dele');
 
   // Pulo: mede a maior subida do boneco do outro enquanto ele aperta o botão.
   const watch = (page) =>
@@ -98,8 +142,8 @@ try {
   await shot(host, 'arena-host');
   await shot(guest, 'arena-guest');
   for (const [p, quem] of [[host, 'host'], [guest, 'visitante']])
-    for (const part of ['crown', 'cape_gold', 'sombra']) if (!(await visiveis(p, part))) throw new Error(`arena (${quem}): falta ${part}`);
-  console.log('PASS na arena os dois veem o visitante vestido');
+    for (const part of PARTS) if (!(await visiveis(p, part))) throw new Error(`arena (${quem}): falta ${part}`);
+  console.log('PASS na arena os dois veem o visitante vestido e armado');
   if (errors.length) throw new Error(errors[0]);
 } catch (e) {
   let i = 0;

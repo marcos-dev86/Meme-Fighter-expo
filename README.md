@@ -166,7 +166,7 @@ A nova versão está sendo desenvolvida com Godot Engine 4, GDScript e o sistema
 
 - O multiplayer nunca foi testado em celulares de verdade.
 - O nome não tem senha: depois de reinstalar o jogo, o nome antigo continua ocupado.
-- Arma e escudo na mão ainda não aparecem para os outros jogadores.
+- Quem está dentro de uma casa, no cassino ou mergulhando não aparece no mapa dos outros.
 - No máximo 10 inimigos ativos no mundo.
 - A chave do app vai dentro do APK e pode ser extraída; ela barra scripts simples, não um atacante dedicado.
 - A licença de algumas músicas e de parte dos assets do mar precisa ser resolvida antes de publicar (veja [docs/ASSETS_LEDGER.md](docs/ASSETS_LEDGER.md) e [assets/sea/CREDITS.md](assets/sea/CREDITS.md)).

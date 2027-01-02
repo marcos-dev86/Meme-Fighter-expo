@@ -96,3 +96,20 @@ describe('cópia do chefe', () => {
     assert.equal(pickTarget({ x: 450 }, [a, b], b), a);
   });
 });
+
+describe('status do lutador na rede', () => {
+  it('o boneco mostra os status do dono e para de mostrar quando acabam, sem tirar vida sozinho', () => {
+    const real = createFighter('dogge', 0.8);
+    const copy = createFighter('dogge', 0.8);
+    const mem = createPuppet();
+    real.applyStatus('burn', 3000);
+    applyFighter(copy, packFighter(real), mem);
+    assert.ok(copy.hasStatus('burn'));
+    real.status = {};
+    copy.status.freeze = 999; // posto por um golpe daqui: vale o que o dono disser
+    applyFighter(copy, packFighter(real), mem);
+    assert.deepEqual(copy.status, {});
+    applyFighter(copy, { ...packFighter(real), st: [['constructor', 10], ['burn', -1]] }, mem);
+    assert.deepEqual(copy.status, {});
+  });
+});

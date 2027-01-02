@@ -119,6 +119,7 @@ import { raid } from '@/game/net/raid';
 import { DuelPanel } from '@/game/world/DuelPanel';
 import { duel, enableSafe, inReach, isSafe, takeHits } from '@/game/net/pvp';
 import { OnlineRoster, RemotePlayers } from '@/game/world/RemotePlayers';
+import { holdOf, type Act } from '@/game/net/look';
 import { captureRef } from 'react-native-view-shot';
 import { saveCover, saveGame } from '@/game/state/saveState';
 import { useSettings } from '@/game/state/settingsState';
@@ -538,7 +539,8 @@ export function WorldScreen() {
   const baseRegenRef = useRef(0);
   const fighter = useRef<Fighter>(createFighter(getStoryCharacter(getStoryCharacterId()).fighter, getLayoutAspect(getStoryCharacter(getStoryCharacterId()).fighter))).current;
   const myJumpRef = useRef({ at: 0, ms: 0, h: 0 }); // o último pulo, para os outros jogadores verem
-  const getMyInfo = useCallback(() => ({ hp: fighter.health / fighter.maxHealth, en: fighter.energy / 100, look: getEquipped(), jump: myJumpRef.current }), [fighter]);
+  const myActRef = useRef<Act>({ d: 1 }); // o que estou fazendo, para os outros verem
+  const getMyInfo = useCallback(() => ({ hp: fighter.health / fighter.maxHealth, en: fighter.energy / 100, look: getEquipped(), hold: holdOf(getGear()), act: { ...myActRef.current, b: sailRef.current?.dir }, jump: myJumpRef.current }), [fighter]);
 
   // Overworld enemies (see game/enemies): the manager owns their logic, the
   // loop below drives it, EnemyLayer draws it.
@@ -1414,6 +1416,11 @@ export function WorldScreen() {
     setFerryOpen(false);
   };
 
+  useEffect(() => {
+    const x: Act['x'] = worldFx ? [worldFx.id, worldFx.name] : myActRef.current.x;
+    myActRef.current = { d: facing === 'left' ? -1 : 1, a: attacking ?? undefined, p: swingPhase, c: charging, g: shielding, h: hurt, x };
+  }, [facing, attacking, swingPhase, charging, shielding, hurt, worldFx]);
+
   const worldStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -cameraX.value }, { translateY: -cameraY.value }],
   }));
@@ -1432,7 +1439,7 @@ export function WorldScreen() {
   const { equipped: cosEq } = useCosmetics();
   const wears = canWearCosmetics(worldChar);
   const poseKey = attacking ? (attacking === 'ultimate' ? 'dash' : attacking) : charging && hasPose(worldChar, 'charge') ? 'charge' : playerState === 'walking' ? `walk${frameIndex + 1}` : 'idle';
-  const plain = usesOriginalArt(worldChar, cosEq, true);
+  const plain = usesOriginalArt(worldChar, cosEq, getGear());
   useEffect(() => {
     preloadBodySprites(worldChar, wears ? cosEq.skin : null, plain);
   }, [worldChar, wears, cosEq.skin, plain]);

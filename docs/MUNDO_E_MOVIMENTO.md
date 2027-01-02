@@ -37,7 +37,8 @@ habilidade de exploração do personagem (`docs/HABILIDADES.md`).
 
 ## Mundo compartilhado
 No online, os visitantes usam o mapa, o relógio (dia e hora) e os inimigos do host (no máximo 10 ativos). Os outros jogadores aparecem com nome,
-nível, vida, energia, skin, chapéu e capa, e o pulo deles é mostrado; arma e escudo na mão ainda não.
+nível, vida e energia, e com o mesmo visual que têm na própria tela: skin, chapéu, capa, arma e escudo na mão, pose e balanço dos golpes,
+escudo levantado, aura, pulo, barco e o efeito do item usado. Quem está dentro de uma casa, no cassino ou mergulhando some do mapa até voltar.
 
 ## Estruturas
 Toda estrutura de 4 blocos de largura ou mais tem porta e interior. As 8 que eram só desenho foram registradas:

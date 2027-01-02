@@ -36,3 +36,35 @@ describe('aparência dos outros jogadores', () => {
     assert.equal(L.jumpOffset(100, { at: 1, ms: 420, h: -50 }) === 0, true);
   });
 });
+
+describe('arma, escudo, pose e efeitos de quem está do outro lado', () => {
+  it('só segura o que é arma ou escudo de verdade, na mão certa', () => {
+    const g = L.gearOf({ w: 'w_axe', s: 'w_shield' });
+    assert.deepEqual(L.holdOf(g), { w: 'w_axe', s: 'w_shield' });
+    assert.deepEqual(L.holdOf(L.gearOf({ w: 'w_shield', s: 'w_axe' })), { w: null, s: null });
+    assert.deepEqual(L.holdOf(L.gearOf({ w: 'toString', s: '__proto__' })), { w: null, s: null });
+    assert.deepEqual(L.holdOf(L.gearOf(undefined)), { w: null, s: null });
+  });
+  it('a pose aceita só valores conhecidos', () => {
+    assert.equal(L.safeAct(undefined), null);
+    assert.equal(L.safeAct({ d: 7 }), null);
+    const act = L.safeAct({ d: -1, a: 'strong', p: 'swing', c: true, g: 1, b: 'left', x: [5, 'item_heal'] });
+    assert.deepEqual(act, { d: -1, a: 'strong', p: 'swing', c: true, g: false, h: false, b: 'left', x: [5, 'item_heal'] });
+    const bad = L.safeAct({ d: 1, a: 'voar', p: 9, b: 'x', x: [5, 'constructor'] });
+    assert.deepEqual([bad.a, bad.p, bad.b, bad.x], [undefined, undefined, undefined, undefined]);
+    assert.equal(L.safeBurst([1, 'url(x)']), null);
+    assert.deepEqual(L.safeBurst([1, '255,80,40']), [1, '255,80,40']);
+  });
+  it('cada efeito toca uma vez, e quem acabou de chegar não vê efeito antigo', () => {
+    const late = {};
+    assert.equal(L.newCue(late, 100), false); // já estava no primeiro pacote
+    assert.equal(L.newCue(late, 100), false);
+    assert.equal(L.newCue(late, 200), true);
+    assert.equal(L.newCue(late, 200), false);
+    const early = {};
+    assert.equal(L.newCue(early, 0), false); // ninguém usou nada ainda
+    assert.equal(L.newCue(early, 100), true); // o primeiro item já aparece
+    assert.equal(L.newCue(early, 0), false);
+    assert.equal(L.newCue(early, 100), false);
+  });
+});

@@ -2,10 +2,16 @@
 /** Outros jogadores dentro da cena. Redesenha só a si mesmo, nunca a tela do mundo. */
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
-import { bodyFrame, walkFrames } from '@/game/battle/sprites';
+import { bodyFrame, hasPose, walkFrames } from '@/game/battle/sprites';
+import { AuraEffect } from '@/game/battle/AuraEffect';
+import { ShieldGif } from '@/game/battle/ShieldGif';
+import { SpriteEffect, type EffectName } from '@/game/battle/SpriteEffect';
+import { canHoldWeapon, getHandAnchor } from '@/game/battle/handAnchors';
+import { HeldGear } from '@/game/items/HeldGear';
+import { BoatImage, boatSize } from '@/game/world/FerryBoats';
 import { getStoryCharacter } from '@/game/story/characters';
 import { interpolate } from '@/game/net/hostCore';
-import { jumpOffset, safeLook, type Jump } from '@/game/net/look';
+import { gearOf, jumpOffset, newCue, safeAct, safeLook, type Jump } from '@/game/net/look';
 import { CapeLayer, HatLayer, canWearCosmetics, getBodySprite, usesOriginalArt } from '@/game/cosmetics/CosmeticLayers';
 import { useI18n } from '@/game/i18n/i18n';
 import { online, setMyState, subscribe, syncWorld, myName, type Info } from '@/game/net/online';
@@ -33,7 +39,7 @@ function Tag({ name, info, x, y }: { name: string; info?: Info; x: number; y: nu
   );
 }
 
-export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; y: number }; getInfo: () => Pick<Info, 'hp' | 'en' | 'look' | 'jump'> }) {
+export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; y: number }; getInfo: () => Pick<Info, 'hp' | 'en' | 'look' | 'hold' | 'act' | 'jump'> }) {
   const [, tick] = useState(0);
   useEffect(() => {
     setMyState({ char: getSession()?.characterId ?? '' });
@@ -51,43 +57,70 @@ export function RemotePlayers({ getPos, getInfo }: { getPos: () => { x: number; 
   }, [getPos, getInfo]);
   const seen = useRef(new Map<string, { x: number; y: number; left: boolean; moved: number }>());
   const jumps = useRef(new Map<string, { at: number; start: number; jump: Jump }>());
+  const cues = useRef(new Map<string, { last?: number; fx?: { seq: number; name: EffectName } }>());
   const now = Date.now();
   return (
     <>
       {[...online.peers.values()].map((p) => {
         const pos = interpolate(p.buffer, Date.now() - 70);
         if (!pos) return null;
-        // Andar e virar saem do próprio movimento recebido.
+        // Andar sai do próprio movimento recebido; o resto (lado, golpe, carga, escudo, barco) vem dito.
+        const act = safeAct(p.info?.act);
         const last = seen.current.get(p.id) ?? { x: pos.x, y: pos.y, left: false, moved: 0 };
         const dx = pos.x - last.x;
         const moved = Math.abs(dx) + Math.abs(pos.y - last.y) > 0.5 ? now : last.moved;
-        const left = Math.abs(dx) > 0.5 ? dx < 0 : last.left;
+        const left = act ? act.d < 0 : Math.abs(dx) > 0.5 ? dx < 0 : last.left;
         seen.current.set(p.id, { x: pos.x, y: pos.y, left, moved });
         const fighter = getStoryCharacter(p.char).fighter;
         const frames = walkFrames(fighter);
-        const pose = now - moved < 200 ? frames[Math.floor(now / 150) % frames.length] : 'idle';
-        // Skin, chapéu e capa de quem está do outro lado (com algo vestido valem os quadros originais, como no jogador local).
+        const pose = act?.a ? (act.a === 'ultimate' ? 'dash' : act.a) : act?.c && hasPose(fighter, 'charge') ? 'charge' : now - moved < 200 ? frames[Math.floor(now / 150) % frames.length] : 'idle';
+        // Mesmas regras do jogador local: com skin, chapéu, capa, arma ou escudo valem os quadros originais.
         const worn = safeLook(p.info?.look);
-        const dressed = usesOriginalArt(fighter, worn);
-        const size = bodyFrame(fighter, pose, 57, 71.4, dressed); // mesma conta do jogador local
+        const gear = gearOf(p.info?.hold);
+        const dressed = usesOriginalArt(fighter, worn, gear);
+        const size = bodyFrame(fighter, pose, 57, 71.4, dressed);
         const box = { left: (30 - size.width) / 2, top: 42 - size.height, width: size.width, height: size.height };
         const dir = left ? -1 : 1;
+        const hand = canHoldWeapon(fighter) && (gear.weapon || gear.shield) ? getHandAnchor(fighter, pose) : null;
         // Pulo: começa quando chega um `at` novo e é animado aqui, sem depender de quantos pacotes chegam.
         const sent = p.info?.jump;
         let hop = jumps.current.get(p.id);
         if (!hop && p.info) jumps.current.set(p.id, (hop = { at: sent?.at ?? 0, start: 0, jump: { at: 0, ms: 0, h: 0 } })); // pulo antigo não se repete
         else if (hop && sent && sent.at > hop.at) Object.assign(hop, { at: sent.at, start: now, jump: sent });
         const lift = hop ? jumpOffset(now - hop.start, hop.jump) : 0;
+        // Item usado no mapa: o mesmo efeito, uma vez, em cima de quem usou.
+        let cue = cues.current.get(p.id);
+        if (!cue && p.info) cues.current.set(p.id, (cue = {}));
+        if (cue && p.info && newCue(cue, act?.x?.[0] ?? 0)) cue.fx = { seq: act!.x![0], name: act!.x![1] as EffectName };
+        const fx = cue?.fx;
+        const boat = act?.b ? boatSize(act.b) : null;
         return (
           <Fragment key={p.id}>
-          <Tag name={p.name} info={p.info} x={pos.x} y={pos.y - hatLift(p.char, worn)} />
-          {/* mesma sombra do jogador local: encolhe enquanto sobe */}
-          <View pointerEvents="none" style={{ position: 'absolute', left: pos.x + 2, top: pos.y + 36, width: 26, height: 9, borderRadius: 6, backgroundColor: '#000', zIndex: 5, opacity: 0.35 + lift / 120, transform: [{ scaleX: 1 + lift / 66 }] }} />
-          <View testID="remote-player" pointerEvents="none" style={{ position: 'absolute', left: pos.x, top: pos.y, width: 30, height: 42, zIndex: 6, transform: [{ translateY: lift }] }}>
-            {dressed && <CapeLayer characterKey={fighter} poseKey={pose} box={box} dir={dir} cosmeticId={worn.cape} />}
-            <Image source={getBodySprite(fighter, pose, dressed ? worn.skin : null, dressed)} resizeMode="contain" style={{ position: 'absolute', ...box, transform: [{ scaleX: dir }] }} />
-            {dressed && <HatLayer characterKey={fighter} poseKey={pose} box={box} dir={dir} cosmeticId={worn.hat} />}
-          </View>
+          <Tag name={p.name} info={p.info} x={pos.x} y={pos.y - (boat ? 16 : hatLift(p.char, worn))} />
+          {act?.b && boat ? (
+            // No mar o jogador é o barco, como na tela dele.
+            <View testID="remote-boat" pointerEvents="none" style={{ position: 'absolute', left: pos.x + 15 - boat.w / 2, top: pos.y + 21 - boat.h / 2, width: boat.w, height: boat.h, zIndex: 6 }}>
+              <BoatImage dir={act.b} frame={Math.floor(now / 160)} />
+            </View>
+          ) : (
+            <>
+              {/* mesma sombra do jogador local: encolhe enquanto sobe */}
+              <View pointerEvents="none" style={{ position: 'absolute', left: pos.x + 2, top: pos.y + 36, width: 26, height: 9, borderRadius: 6, backgroundColor: '#000', zIndex: 5, opacity: 0.35 + lift / 120, transform: [{ scaleX: 1 + lift / 66 }] }} />
+              <View testID="remote-player" pointerEvents="none" style={{ position: 'absolute', left: pos.x, top: pos.y, width: 30, height: 42, zIndex: 6, transform: [{ translateY: lift }] }}>
+                {act?.g && <ShieldGif cx={15} cy={21} size={71.4 * 1.1} />}
+                {act?.c && !hasPose(fighter, 'charge') && <AuraEffect active width={57} height={71.4} />}
+                {dressed && <CapeLayer characterKey={fighter} poseKey={pose} box={box} dir={dir} cosmeticId={worn.cape} />}
+                <Image source={getBodySprite(fighter, pose, dressed ? worn.skin : null, dressed)} resizeMode="contain" style={{ position: 'absolute', ...box, opacity: act?.h ? 0.55 : 1, transform: [{ scaleX: dir }] }} />
+                {dressed && <HatLayer characterKey={fighter} poseKey={pose} box={box} dir={dir} cosmeticId={worn.hat} />}
+                {hand && <HeldGear weapon={gear.weapon} shield={gear.shield} box={box} hand={hand} charH={71.4} dir={dir} poseKey={pose} phase={act?.a === 'ultimate' ? undefined : act?.p} />}
+              </View>
+            </>
+          )}
+          {fx && (
+            <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, zIndex: 8 }}>
+              <SpriteEffect key={fx.seq} name={fx.name} x={pos.x + 15} y={pos.y + 11} size={150} onDone={() => { if (cue!.fx?.seq === fx.seq) cue!.fx = undefined; }} />
+            </View>
+          )}
           </Fragment>
         );
       })}

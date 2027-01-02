@@ -1493,3 +1493,14 @@ efeito do combo (`ui/MultiSelectDropdown.tsx`). Os PNGs antigos do direcional (`
 ### Limitações
 Nada disso foi testado em celulares de verdade. Arma e escudo na mão não aparecem para os outros; no máximo 10 inimigos ativos; o nome não tem senha.
 
+---
+
+## Aparência completa dos outros jogadores no online
+
+- Passou a ir pela rede, além de skin, chapéu, capa e pulo: arma e escudo, lado, golpe e balanço da arma, escudo levantado, aura, dor, barco,
+  efeito de item, partículas de suprema e status (queimando, congelado...). Tudo é conferido em `net/look.ts` antes de desenhar.
+- Não há máscaras, óculos, asas nem armadura visível no jogo: armaduras só mudam números, então não há desenho para sincronizar.
+- Corrigido junto: o boneco de outro jogador não rodava os próprios relógios, então o clarão branco e o tom de status podiam ficar presos nele.
+  Agora o clarão apaga e o status é sempre o que o dono informa.
+- Testado com dois navegadores (`e2e/multiplayer/aparencia`). Falta o teste em celulares.
+

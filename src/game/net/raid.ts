@@ -3,7 +3,8 @@
  * participa e repassa as mensagens. Cada aparelho move o seu lutador, calcula os golpes que ele dá e os que leva.
  */
 import type { Equipped } from '@/game/state/cosmeticsState';
-import type { Fighter, AttackType, AttackPhase, CharacterKey, FighterState, StatusKind } from '@/game/battle/Fighter';
+import type { Cue, Hold } from './look';
+import { STATUS_KINDS, type Fighter, type AttackType, type AttackPhase, type CharacterKey, type FighterState, type StatusKind } from '@/game/battle/Fighter';
 
 export const RAID_MAX = 5;
 /** Vida extra do chefe por aliado (fração da vida solo). */
@@ -70,11 +71,14 @@ export type FighterSnap = {
   hp: number; max: number; ko: boolean; sh: boolean; en: number; inv: number; ph: number;
   a: null | [number, AttackType, AttackPhase, number];
   u: null | [number, number, number, 1 | -1];
+  /** Status em andamento (queimando, congelado...): quem manda é o dono do lutador. */
+  st?: [string, number][];
 };
 /** `t` e `boss` só vêm do líder. */
 /** `w` só no duelo de arena: força do lutador, para o outro aparelho calcular o dano que leva. */
 export type Power = { s: number; f: number; u: number; d: number; c: number; p: unknown[] };
-export type RaidState = { p: FighterSnap; boss?: FighterSnap; t?: number; w?: Power; l?: Equipped };
+/** `l` cosméticos, `k` arma e escudo, `x` último item usado, `b` partículas da última suprema. */
+export type RaidState = { p: FighterSnap; boss?: FighterSnap; t?: number; w?: Power; l?: Equipped; k?: Hold; x?: Cue; b?: Cue };
 
 export const raid = {
   info: null as RaidInfo | null,
@@ -120,6 +124,7 @@ export function packFighter(f: Fighter): FighterSnap {
     hp: round(f.health), max: f.maxHealth, ko: f.isKO, sh: f.isShielding, en: Math.round(f.energy), inv: Math.round(f.invulnTimer), ph: f.phase,
     a: a ? [seqOf(a), a.type, a.phase, Math.round(a.timer)] : null,
     u: u ? [seqOf(u.attack), round(u.x), round(u.y), u.dir] : null,
+    st: (Object.entries(f.status) as [StatusKind, number][]).filter(([, ms]) => ms > 0).map(([k, ms]) => [k, Math.round(ms)]),
   };
 }
 
@@ -137,6 +142,8 @@ export function applyFighter(f: Fighter, s: FighterSnap, mem: Puppet, blend = 0.
   if (!fresh) return;
   if (s.ph >= 2 && f.phase < 2) f.enterPhase2(); // o golpe do chefe fica mais forte aqui também
   Object.assign(f, { facing: s.f, state: s.s, frameIndex: s.i, isGrounded: s.g, vy: s.vy, maxHealth: s.max, health: s.hp, isKO: s.ko, isShielding: s.sh, energy: s.en, invulnTimer: s.inv });
+  // Boneco não roda os status (senão tiraria vida duas vezes): copia os do dono, e o que acabou some.
+  f.status = Object.fromEntries((Array.isArray(s.st) ? s.st : []).filter(([k, ms]) => STATUS_KINDS.includes(k as StatusKind) && ms > 0));
   const attack = (seq: number, type: AttackType) => {
     let a = mem.attacks.get(seq);
     if (!a) {
