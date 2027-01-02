@@ -1,37 +1,44 @@
 # Checklist do APK / lançamento
 
-Conferido contra `app.json`, `eas.json` e `package.json` deste repositório.
+Conferido contra `app.json`, `eas.json` e `package.json` em janeiro de 2027. Itens marcados valem **por leitura do projeto**: nenhum APK foi
+gerado nem testado em aparelho durante essa conferência.
 
-## O que já está certo
-- [x] Nome "Meme Fighter", slug `Meme-Fighter`, versão `1.0.0`, orientação `landscape`.
-- [x] `android.package` = `com.marcosros4.memefighterrpg`; ícone adaptativo (primeiro plano, fundo e monocromático) configurado.
-- [x] `eas.json` com perfis `development`, `preview` e `production` (`appVersionSource: remote`, `autoIncrement` na produção).
-- [x] Dependências nativas (SDK 57): (`expo-video` já foi removido: as cutscenes são por código) `expo-audio` ~57.0.5 (música, sons e ambientes), `expo-haptics` ~57.0.3 (vibração), `react-native-reanimated` 4.5.1 + `react-native-worklets` 0.10.1, `react-native-gesture-handler`, `react-native-screens`, `react-native-safe-area-context`, `react-native-svg`, `expo-image`, `expo-font`, `expo-splash-screen`. React Compiler ligado (`experiments.reactCompiler`). Nenhuma dependência tem plugin de configuração no `app.json` além de `expo-router` e `expo-splash-screen`.
-- [x] `npx tsc --noEmit` limpo e `npm test` sem falhas novas (4 arquivos antigos de teste falham desde antes da revisão de novembro de 2026: lista em `docs/TESTES.md`).
+## O que já está configurado
+- [x] Nome "Meme Fighter", slug `meme-fighter-rpg`, versão `1.0.0`, orientação `landscape`.
+- [x] `android.package` = `com.marcosros4.memefighterrpg`; ícone adaptativo (primeiro plano, fundo e monocromático).
+- [x] `eas.json`: `preview` gera APK (ambiente `preview` do EAS), `production` gera AAB com `autoIncrement` (`appVersionSource: remote`).
+- [x] Expo SDK 58, React Native 0.88, React Compiler ligado.
+- [x] Plugins: `expo-router`, `@config-plugins/react-native-webrtc`, `./plugins/withWebrtcLan` (hotspot), `expo-splash-screen`, `expo-asset`.
 - [x] Saves antigos migram sem erro (`tests/unit/conta/saves-antigos.test.mjs`).
+- [x] `npm test` passa e `npm run check:i18n` não acha problemas. `npx tsc --noEmit` aponta 12 erros antigos.
 
-## Conferências de build (por escrito; só o build real confirma)
-- Versão `1.0.0` em `app.json` e `package.json`; nome exibido **Meme Fighter**; pacote `com.marcosros4.memefighterrpg`; `appVersionSource: remote` com `autoIncrement` na produção.
-- **Expo Audio**: o jogo troca de música, ambientes e efeitos por `createAudioPlayer`; ao pausar, ambientes e sons pausam e a música continua. Conferir no aparelho: o som sai com o volume de mídia, o AMBIENTE respeita o controle, e os loops de 16 s não "estalam" na emenda.
-- **Expo Haptics**: vibração nos golpes, baús e nível. Conferir no aparelho (o emulador não vibra) e que a opção RESPOSTA TÁTIL desliga.
-- Rode `npx expo-doctor` e `npx expo install --check` antes do build (precisam de internet; não foram executados aqui).
-- Opções gráficas (Opções > Geral): MODO LEVE, PARTÍCULAS DO CLIMA, ONDAS ANIMADAS e ESCURECER À NOITE; testar em aparelho fraco com e sem.
-
-## Fazer ANTES de gerar o APK
-1. **Perfil `preview` = APK (já ajustado em `eas.json`).** Segundo a documentação do Expo, o formato padrão do Android é AAB (pacote da Play Store); o APK vem de `android.buildType: "apk"`. O `preview` agora tem isso:
-   ```json
-   "preview": { "distribution": "internal", "android": { "buildType": "apk" } }
-   ```
-   Depois: `eas build -p android --profile preview`. O perfil `production` (sem opções) gera AAB, o formato da Play Store.
-2. **Tamanho:** os assets somam ~46 MB (áudio ~31 MB, sprites ~5 MB, cenários ~1 MB); as cutscenes não têm mais vídeos (eram ~76 MB), então o APK ficou bem menor. Conferir o tamanho depois do primeiro build.
-3. **Testar num aparelho Android de verdade** (nada disso foi testado fora do navegador): cutscenes por código (movimento suave, fala, pular, skin e chapéu aparecendo, apelido nas falas, cena de subir de nível em chãos diferentes), partículas dos fundos de menu e o pulo sobre pedras e inimigos,
-   áudio (música, sons e os ambientes por região, dia/noite e transições), vibração, toque duplo para dash, seleção do Versus com dois toques, tela VS,
-   desempenho da luta e do mundo em aparelho fraco (com as opções gráficas), pausa e retomada, salvar/carregar os slots (3 grátis e os comprados), os efeitos de sensação (combo, vida suave, Level Up, vitória com confete e fogos, ultimate com flash e tremor; veja `docs/EFEITOS.md`) com e sem MODO LEVE, o botão de pause ao lado do cronômetro em telas estreitas e a vibração dos golpes fortes.
-4. **Script `lint`:** `package.json` tem `"lint": "expo lint"`, mas não há ESLint nas dependências. Rode `npx expo lint` uma vez (ele oferece instalar)
+## Antes de gerar o APK
+1. **Chave do multiplayer:** `EXPO_PUBLIC_APP_KEY` no ambiente `preview` do EAS, igual à `APP_KEY` da API (ver `README.md`).
+   Para o perfil `production`, cadastre também no ambiente `production` e acrescente `"environment": "production"` ao perfil no `eas.json`.
+2. **API publicada e respondendo** (ver o README do repositório da API).
+3. Rode `npx expo-doctor` e `npx expo install --check` (precisam de internet).
+4. **Script `lint`:** `package.json` tem `"lint": "expo lint"`, mas o ESLint não está nas dependências. Rode `npx expo lint` uma vez (ele oferece instalar)
    ou remova o script.
-5. **Versão e ícones:** confira `version`, o ícone (`assets/images/icon.png`) e a tela de abertura (`splash-icon.png`) antes de publicar.
-6. **Assinatura:** o EAS gera e guarda a chave (keystore) na primeira build de produção; guarde o backup (`eas credentials`). Arquivos `*.jks` ficam no `.gitignore`.
-7. **Política de privacidade / classificação etária** (Play Console): o jogo não tem conta online, rede nem anúncios; tudo é salvo no aparelho.
+5. Confira `version`, o ícone (`assets/images/icon.png`) e a tela de abertura (`assets/images/splash-icon.png`).
+6. **Tamanho:** os assets somam cerca de 80 MB no repositório (áudio ~31 MB, sprites ~22 MB, quadros-fonte ~18 MB, o resto ~11 MB). Os quadros-fonte
+   (`assets/sprites-v2-extra/`) não são importados pelo jogo. Confira o tamanho do APK depois do primeiro build.
+
+## Testar num aparelho Android de verdade
+- Multiplayer: roteiro completo em `docs/TESTE_ONLINE.md`.
+- Controles com dois dedos, ícones dos botões e toque duplo para dash.
+- Cutscenes (movimento, fala, pular, skin e chapéu, apelido) e a cena de subir de nível em chãos diferentes.
+- Áudio (músicas, sons, ambientes por região, dia e noite) e vibração; RESPOSTA TÁTIL desliga a vibração.
+- Desempenho da luta e do mundo em aparelho fraco, com e sem MODO LEVE e as opções gráficas.
+- Efeitos de sensação (`docs/EFEITOS.md`), pausa e retomada, salvar e carregar os mundos.
+
+## Antes de publicar na Play Store
+1. **Assinatura:** o EAS gera e guarda o keystore; faça o backup (`eas credentials`). `*.jks` e `*.keystore` já estão no `.gitignore`.
+2. **Privacidade e classificação:** o jogo **usa rede**. Quem abre o multiplayer grava na API o nome escolhido e o ícone, além de pedidos de amizade e
+   convites; o endereço IP só é guardado como código (hash), para limitar pedidos. Quem joga na mesma sala recebe, entre os aparelhos, o nome, a
+   posição, o nível, a vida e a aparência do personagem. O resto do progresso fica no aparelho. Não há anúncios. A política de privacidade e o formulário de dados do
+   Play Console precisam dizer isso.
+3. **Licenças:** resolva os itens sinalizados em `docs/ASSETS_LEDGER.md` (músicas e efeitos) e em `assets/sea/CREDITS.md`.
+4. **Arquivo `LICENSE`:** é o modelo MIT do Expo (em nome da 650 Industries). Troque pelo texto que você quer para o seu projeto.
 
 ## Comandos
 ```bash

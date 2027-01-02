@@ -7,7 +7,7 @@ efeito é uma **função pura do tempo** (`ease.ts` tem as curvas), então não 
 
 | Efeito | Lógica (pura) | Desenho | Onde liga |
 | --- | --- | --- | --- |
-| Combo (12 estilos, Opções) | `comboManager.ts` | `ComboCounter.tsx` | `BattleScreen` (`confirmCombo`, `stepCombo`) |
+| Combo (6 efeitos, Opções) | `comboManager.ts` | `ComboCounter.tsx` | `BattleScreen` (`confirmCombo`, `stepCombo`) |
 | Vida suave (Smooth Drain) | `smoothBar.ts` | barra do `HealthBlock` | `BattleScreen` (`stepDrain`, logo após a pausa) |
 | Level Up | `levelUpSequence.ts` | `LevelUpJuice.tsx` | `CodeCutscenePlayer` (cena `subiu_de_nivel`) |
 | Vitória | `victorySequence.ts` | `VictoryFx.tsx` | tela de fim de partida da luta |
@@ -16,7 +16,12 @@ efeito é uma **função pura do tempo** (`ease.ts` tem as curvas), então não 
 
 ## Combo
 Conta golpes confirmados do jogador; some se o jogador apanha, o tempo (1 s) acaba ou o round termina. Cada número entra com pulo
-de escala, brilho, tremor e cor por nível (creme, dourado, laranja). 12 presets (Opções > Efeito de combo, 0 = desligado).
+de escala, brilho, tremor e cor por nível (creme, dourado, laranja).
+
+São 6 efeitos independentes (`COMBO_MODULES`: Soco no Número, Tremor e Flash, Cores por Nível, Tempo do Combo, Dígitos Rolando e Faísca no Contador). Em
+**Opções > Efeito de combo** há uma lista de escolha múltipla (`ui/MultiSelectDropdown.tsx`): marque quantos quiser, "Marcar todos" ou "Desmarcar
+todos". Sem nenhum marcado, a luta não mostra o combo. A escolha fica em `settings.comboMods`; quem tinha um dos 12 estilos antigos recebe os efeitos
+correspondentes (`COMBO_PRESETS` só existe para essa conversão).
 
 ## Vida suave
 A barra desenhada anda até a vida real em 0,75 s (ease out, interrompível: um alvo novo parte de onde a barra está). A cor continua
@@ -52,7 +57,7 @@ e, com escala 0 (hit-stop), só redesenha. Fórmulas de dano, vida e energia nã
 - **Palavras de combo** nos marcos 5, 10, 20, 30 e 50 (BOM! a LENDÁRIO!) em 5 línguas, lendo o contador de combo que a tela já mostra.
 - **Ultimate pronto**: barra de energia pulsa e brilha, com som e vibração uma vez ao encher.
 - **Ultimate por personagem**: paleta própria (brilho, núcleo, anéis, texto, explosão) para os 18 e **pose de carga** própria
-  (agacha, sobe, expande ou treme) durante os 300 ms de startup que já existem.
+  (agacha, sobe, expande ou treme) durante os 300 ms de startup que já existem. As cores ficam em `ultPalettes.ts`; quem não estiver lá usa o laranja padrão.
 - **MODO LEVE** reduz tudo pela metade e simplifica partículas. A opção separada de reduzir tremor e clarão chega na Parte 8 (`reduce`).
 - **Contador de diamantes fixo** (`src/game/hud/`): cápsula azul no canto superior direito de todas as telas, menos luta, tutorial, mapa da
   história (que mantém o contador de sempre, intocado), cinemáticas, final e editor de controles.
@@ -95,6 +100,11 @@ são os reais que a tela já calculava. MODO LEVE simplifica (menos partículas,
 ## Número de dano
 Cada ponto de vida tirado de verdade aparece como 10 (um golpe de 13 mostra 130), no máximo 999 (`displayDamage`). O tamanho do texto
 cresce com o dano e o tipo de golpe (30 a 104 px). Quanto mais força, crítico ou ultimate, maior o número.
+
+## Botões de controle
+Os botões de ação usam ícones de pixel art de uma cor só (`input/pixelIcons.ts`, grades de 13x13, desenhadas em SVG por `input/PixelIcon.tsx`) pintados em
+tempo de execução com a cor do botão (`ACTION_COLORS`). Não há um PNG por cor. O nome de cada ação continua como rótulo de acessibilidade. Os botões de
+andar são formas lisas (`input/dpadShapes.ts`), sem pixel art, na cor do direcional.
 
 ## Botão de pause
 No mundo fica no centro do alto da tela. Na luta ele é deslocado (`BATTLE_PAUSE_OFFSET` em `controlsLayout.ts`) para a direita do

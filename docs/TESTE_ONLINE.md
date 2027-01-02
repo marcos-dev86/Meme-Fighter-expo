@@ -12,7 +12,7 @@ Nada disto foi testado em aparelho real ainda. Faça na ordem; se um passo falha
 3. Abra no navegador `https://server-meme-fighter.vercel.app/api/signal`. O certo é aparecer `{"error":"method"}`.
    As tabelas do Neon são criadas sozinhas no primeiro pedido.
 
-A chave **nunca** vai para o Git.
+A chave **nunca** vai para o Git. Os detalhes de publicação estão no README do repositório da API.
 
 ## 2. APK pelo EAS
 
@@ -85,10 +85,12 @@ Faça o bloco A em cada uma das três redes:
 - [ ] Desligar o Wi-Fi do convidado e religar.
 - [ ] Host fecha o app: o convidado recebe o aviso de queda.
 
-**E. Sprites (um celular só)**
+**E. Sprites e controles (um celular só)**
 - [ ] Andar, pular, atacar e defender no mundo, no interior, no cassino e no mergulho: o boneco não muda de tamanho sem motivo nem sai do chão.
 - [ ] Repetir com Dogge ou Gadigago, sem item e depois com chapéu, skin ou arma (com item, voltam os desenhos antigos; é esperado).
 - [ ] Lutar com Cara Tranquilo, Dogking, Sahur e Tank (quadros novos).
+- [ ] Botões de ação mostram o ícone na cor do botão e respondem com dois dedos; os de andar têm a cor do direcional.
+- [ ] Opções > Efeito de combo: marcar e desmarcar vários; sem nenhum, a luta não mostra o combo.
 
 ## 5. Quando falhar
 
@@ -98,6 +100,7 @@ Faça o bloco A em cada uma das três redes:
 | `(not_configured)` | falta `APP_KEY` na Vercel |
 | `(clock)` | relógio do celular errado |
 | `(slow_down)` | muitos pedidos; espere 1 minuto |
+| `(busy)` | muita gente entrando na mesma sala ao mesmo tempo; tente de novo |
 | `(server)` | `DATABASE_URL` errada ou Neon fora; veja **Logs** na Vercel |
 | `(Network request failed)` | celular sem internet |
 | `(no_webrtc)` | está no Expo Go ou o APK é antigo |

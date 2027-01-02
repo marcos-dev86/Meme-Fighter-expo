@@ -12,7 +12,7 @@
 | Rei Dourado | 3 | Ilha do Vulcão – tile (1872, 298)<br>Cassino – térreo – tile (25, 3)<br>Cassino – Mezanino VIP (2º andar) – tile (12, 15) |
 | Corvão | 3 | Ilha das Trevas – tile (119, 244)<br>Ilha dos Cães – tile (1189, 1339)<br>Cassino – Subsolo Secreto (-1) – tile (21, 6) |
 | Gato Arco-Íris | 3 | Ilha dos Fragmentos – tile (1700, 1075)<br>Cassino – térreo – tile (20, 16)<br>Cassino – Mezanino VIP (2º andar) – tile (5, 17) |
-| Gato Bocão | 3 | Ilha do Acampamento – tile (420, 1260)<br>Cassino – térreo – tile (15, 2)<br>Cassino – Mezanino VIP (2º andar) – tile (8, 8) |
+| Gato Bocão | 3 | Ilha do Acampamento – tile (424, 1336)<br>Cassino – térreo – tile (15, 2)<br>Cassino – Mezanino VIP (2º andar) – tile (8, 8) |
 | Shiba Manso | 3 | Ilha Principal – tile (675, 996)<br>Cassino – térreo – tile (3, 5)<br>Cassino – Mezanino VIP (2º andar) – tile (15, 16) |
 | Bebê Risonho | 3 | Ilha dos Cães – tile (1202, 1303)<br>Ilha Principal – tile (1250, 670)<br>Cassino – Mezanino VIP (2º andar) – tile (24, 17) |
 | Seis-Sete | 3 | Ilha dos Fragmentos – tile (1729, 1061)<br>Ilha Principal – tile (1295, 895)<br>Cassino – Subsolo Secreto (-1) – tile (13, 13) |
@@ -57,7 +57,7 @@
 ### Gato Bocão (`gato_bocao`)
 - Papel: Gato Cantor
 - Aparições: **3**
-  - Ilha do Acampamento – tile (420, 1260)
+  - Ilha do Acampamento – tile (424, 1336)
   - Cassino – térreo – tile (15, 2)
   - Cassino – Mezanino VIP (2º andar) – tile (8, 8)
 
@@ -97,12 +97,12 @@
 ### Grosh (`orc_guard`)
 - Papel: Guarda da Legião Cinzenta
 - Aparições: **1**
-  - Ilha do Acampamento – tile (360, 1308)
+  - Ilha do Acampamento – tile (376, 1330)
 
 ### Capitão Ferro (`soldier_captain`)
 - Papel: Líder da Legião Cinzenta
 - Aparições: **1**
-  - Ilha do Acampamento – tile (400, 1278)
+  - Ilha do Acampamento – tile (400, 1306)
 
 ### Footman (`footman_dog`)
 - Papel: Guarda da Ilha
@@ -116,8 +116,9 @@
 
 ### Rei dos Cães (`dogking`)
 - Papel: Chefe da Ilha
-- Aparições: **1**
+- Aparições: **2**
   - Ilha dos Cães – tile (1264, 1299)
+  - Ilha do Gelo – tile (184, 558)
 
 ### Silvana (`silvana`)
 - Papel: Arqueira Errante
@@ -185,24 +186,29 @@
 - Aparições: **1**
   - Ilha Principal – tile (870, 950)
 
+### Vendedora do Breu (`mercador_sombras`)
+- Papel: Mercadora das Trevas
+- Aparições: **1**
+  - Ilha das Trevas – tile (89, 203)
+
 ### Troll Face (`troll_trapaceiro`)
 - Papel: Trapaceiro
-- Aparições: **5**
+- Aparições: **6**
   - Ilha Principal – tile (1519, 892)
   - Ilha Principal – tile (385, 952)
   - Ilha do Gelo – tile (379, 1080)
   - Ilha do Vulcão – tile (1536, 272)
+  - Ilha do Vulcão – tile (1871, 336)
   - Ilha Misteriosa – chefe "Troll Face" em (1128, 221) (luta obrigatória)
 
 ### Cara Tranquilo (`cara_tranquilo`)
 - Papel: Só um Cara Tranquilo
-- Aparições: **12**
-  - Ilha Principal – tile (862, 944)
+- Aparições: **11**
   - Ilha Misteriosa – tile (1119, 221)
   - Ilha do Vulcão – tile (1891, 356)
   - Ilha das Trevas – tile (93, 206)
   - Ilha dos Fragmentos – tile (1693, 1036)
-  - Ilha do Acampamento – tile (403, 1284)
+  - Ilha do Acampamento – tile (424, 1312)
   - Ilha dos Cães – tile (1229, 1295)
   - Cassino – térreo – tile (13, 3)
   - Cassino – Mezanino VIP (2º andar) – tile (3, 17)
@@ -212,18 +218,55 @@
 
 ### Sahur (`sahur_npc`)
 - Papel: Tronco Laranja
-- Aparições: **2**
+- Aparições: **6**
   - Ilha Principal – tile (842, 905) – só depois de vencer boss_sahur
+  - Ilha do Gelo – tile (162, 558)
+  - Ilha Principal – tile (848, 925)
+  - Ilha das Trevas – tile (110, 236)
+  - Ilha Principal – tile (848, 925)
   - Ilha Principal – chefe "Sahur" em (840, 905) (duelo amigável)
 
 ### Sahur God (`sahur_god_npc`)
 - Papel: Tronco Anjo
-- Aparições: **2**
+- Aparições: **3**
   - Ilha do Gelo – tile (328, 1059) – só depois de vencer boss_sahur_god
+  - Ilha do Gelo – tile (180, 560)
   - Ilha do Gelo – chefe "Sahur God" em (326, 1059) (luta obrigatória)
 
 ### Sahur Evil (`sahur_evil_npc`)
 - Papel: Tronco Diabo
-- Aparições: **2**
+- Aparições: **5**
   - Ilha do Vulcão – tile (1907, 345) – só depois de vencer boss_sahur_evil
+  - Ilha do Vulcão – tile (1900, 350)
+  - Ilha do Vulcão – tile (1900, 350)
+  - Ilha das Trevas – tile (110, 234)
   - Ilha do Vulcão – chefe "Sahur Evil" em (1905, 345) (luta obrigatória)
+
+### Major Cinzas (`major_cinzas`)
+- Papel: Oficial de Intendência da Legião
+- Aparições: **1**
+  - Ilha do Acampamento – tile (430, 1324)
+
+### Dragão Sombrio (`dragao_colecionador`)
+- Papel: Colecionador de Brilhos
+- Aparições: **5**
+  - Ilha dos Cães – tile (1252, 1292)
+  - Ilha do Vulcão – tile (1874, 336)
+  - Ilha Misteriosa – tile (1160, 322)
+  - Ilha Misteriosa – tile (1140, 223)
+  - Ilha das Trevas – tile (107, 223)
+
+### Apagão (`apagao`)
+- Papel: O Que Apaga os Postos
+- Aparições: **1**
+  - Ilha do Vulcão – tile (1898, 336)
+
+### O Discípulo (`discipulo`)
+- Papel: Antigo Colega do Místico
+- Aparições: **1**
+  - Ilha Misteriosa – tile (1181, 331)
+
+### Encapuzado Misterioso (`encapuzado`)
+- Papel: A Sombra Maior
+- Aparições: **1**
+  - Ilha Principal – tile (894, 930)

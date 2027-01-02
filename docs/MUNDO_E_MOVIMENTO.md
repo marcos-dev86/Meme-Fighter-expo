@@ -1,8 +1,8 @@
 # Mundo, ilhas e movimento
 
 ## Mapa
-`src/game/world/worldGen.ts`: o mapa principal vem de `mapa.webp` (decodificado) e as ilhas extras são retângulos de tiles numa
-faixa abaixo dele. Tipos de bloco: grass, path, water, tree, rock, wall, sand, flower, stone, dock, lava, ash, snow, cliff, shop,
+`src/game/world/worldGen.ts`: o mapa principal foi traçado a partir do desenho do dono (dados em `world/mapData.ts`, lidos por
+`mapDecoder.ts`) e as ilhas extras são retângulos de tiles numa faixa abaixo dele. Tipos de bloco: grass, path, water, tree, rock, wall, sand, flower, stone, dock, lava, ash, snow, cliff, shop,
 house, door. `BUILDING_RECTS`/`BUILDING_DOORS` registram os prédios (porta de 3 blocos, avental livre à frente);
 `FERRY_DOCKS` os cais; `REGION_ANCHORS` o ponto de chegada de cada ilha.
 
@@ -30,6 +30,14 @@ house, door. `BUILDING_RECTS`/`BUILDING_DOORS` registram os prédios (porta de 3
 - Pulo: `JUMP_MS` 420 e `PLAYER_SPEED` 190 dão ~80 px de alcance (um bloco de 32 px mais o corpo de 22). Durante o pulo o
   jogador passa por cima de corpos e de obstáculos finos; ao pousar `landFromJump` corrige. Inimigos já não causavam contato em pulo.
 - Não existem puzzles de mapa que dependam do pulo (é trabalho futuro). Dentro de prédios os NPCs ainda não são sólidos.
+
+## Personagem e habilidades no mundo
+A velocidade (`PLAYER_SPEED`), o pulo (`JUMP_MS`), o alcance de coleta e conversa e o raio em que os inimigos percebem o jogador podem mudar pela
+habilidade de exploração do personagem (`docs/HABILIDADES.md`).
+
+## Mundo compartilhado
+No online, os visitantes usam o mapa, o relógio (dia e hora) e os inimigos do host (no máximo 10 ativos). Os outros jogadores aparecem com nome,
+nível, vida, energia, skin, chapéu e capa, e o pulo deles é mostrado; arma e escudo na mão ainda não.
 
 ## Estruturas
 Toda estrutura de 4 blocos de largura ou mais tem porta e interior. As 8 que eram só desenho foram registradas:

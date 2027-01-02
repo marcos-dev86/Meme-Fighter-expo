@@ -2,7 +2,9 @@
 
 > **Nota (novembro de 2026):** várias seções antigas abaixo falam de cutscenes em MP4, de `tools/cutscenes`, de `tools/test-*.mjs`
 > e da tela de Sair. Nada disso existe mais: as cutscenes são por código (`docs/CUTSCENES.md`), os testes estão em `tests/`
-> (`docs/TESTES.md`) e a tela de Sair foi removida. A última seção deste arquivo resume essa revisão.
+> (`docs/TESTES.md`) e a tela de Sair saiu do menu.
+>
+> Este arquivo é um **histórico**: cada seção vale para a data em que foi escrita. O estado mais recente está na última seção e nos demais documentos.
 
 
 ## Atualização: o travamento de verdade (performance) + arena de luta descentralizada
@@ -1455,3 +1457,39 @@ Resumo técnico do que mudou (detalhes nos documentos citados).
 - Nada altera dano, vida, energia, recompensa ou dificuldade da CPU. A dica de dificuldade só sugere.
 - Os componentes que leem objetos mutáveis (`TutorialPrompt`, `TrainingPanel`) usam `'use no memo'` (o React Compiler guardava o resultado em cache e o painel mostrava totais velhos).
 - **Limitações**: nada medido em aparelho; o replay não refaz partículas nem números de dano (só lutadores); o tutorial só cobre luta livre e treino; ranking só neste aparelho.
+
+## Modo online, controles e revisão dos documentos (dezembro de 2026 e janeiro de 2027)
+
+### Decisões
+- Jogar junto **só na mesma rede** (Wi-Fi ou roteador do celular), pelo menor atraso: WebRTC sem STUN nem TURN e só com endereços locais (`net/lan.ts`).
+- O **host é o servidor**; até 5 jogadores contando ele (`net/hostCore.ts`). A API (Vercel + Neon, outro repositório) só faz sinalização, perfil,
+  amigos e convites.
+- **Progresso individual:** missões, itens e moedas ficam no save de cada um. Do host saem o mundo, o relógio e os inimigos; no save dele só fica onde
+  cada visitante parou (`net/guestStore.ts`, `net/worldSync.ts`).
+- Nenhuma senha ou chave no Git: a chave do app entra pelo ambiente (`EXPO_PUBLIC_APP_KEY`).
+
+### O que existe em `src/game/net/`
+| Arquivo | Função |
+| --- | --- |
+| `online.ts` | sala, canais (um confiável e um rápido sem ordem), posições a cada 50 ms, queda após 8 s, reconexão, perfil, amigos e convites |
+| `rtc.ts`, `rtc.native.ts` | WebRTC no navegador e no Android (não funciona no Expo Go) |
+| `coop.ts` | inimigos compartilhados: o host simula e envia; os golpes vão a todos |
+| `pvp.ts`, `duels.ts`, `PvpGate.tsx` | modo seguro, golpes no mapa e salas de batalha (1v1, 2v1, 2v2), no mapa ou na arena |
+| `raid.ts` | chefe em grupo (até 5): quem desafia roda o chefe; +70% de vida por aliado; 180 s |
+| `look.ts` | skin, chapéu, capa e pulo dos outros jogadores |
+| `InviteToast.tsx` | avisos de convite e pedido de amizade (consulta a cada 8 s, só para quem já abriu o multiplayer) |
+
+`plugins/withWebrtcLan.js` desliga o monitor de redes do WebRTC no Android para o hotspot aparecer; o teste `unit/multiplayer/hotspot` avisa se a
+biblioteca mudar.
+
+### O que o host confere e o que não confere
+No PvP do mapa o host confere alcance e cadência do golpe. Dano em inimigos e no chefe em grupo é apenas limitado em valor: um aparelho modificado
+poderia trapacear. O jogo é para amigos na mesma rede.
+
+### Controles e opções
+Ícones de pixel art de uma cor nos botões de ação (`input/pixelIcons.ts`), direcional em formas lisas (`input/dpadShapes.ts`) e escolha múltipla no
+efeito do combo (`ui/MultiSelectDropdown.tsx`). Os PNGs antigos do direcional (`assets/ui/hud/dpad_*.png`) foram apagados.
+
+### Limitações
+Nada disso foi testado em celulares de verdade. Arma e escudo na mão não aparecem para os outros; no máximo 10 inimigos ativos; o nome não tem senha.
+

@@ -13,8 +13,10 @@ digitação.
 | `src/game/story/cutsceneText.ts` | tradução e apelido do jogador (`{player}`) |
 | `src/game/story/campaigns/doggeCutscenes.ts` | 23 cenas da história do Dogge (convertidas dos antigos vídeos) |
 | `src/game/story/campaigns/doggeExtraCutscenes.ts` | flashback do Vovô Bento e as 16 curtas (cassino, escalada, baú, nível) |
+| `src/game/story/campaigns/<personagem>Cutscenes.ts` | cenas das outras 13 campanhas (89 ao todo), com os finais de cada uma |
+| `src/game/story/campaigns/cutsceneKit.ts` | peças comuns para montar as cenas das campanhas |
 | `src/game/story/campaigns/doggeTexts.ts` | traduções en, es, fr, ja das falas e títulos |
-| `src/game/story/campaigns/index.ts` | `CODE_CUTSCENES` (por id) e `CUTSCENE_TEXTS` (todas as traduções) |
+| `src/game/story/campaigns/index.ts` | `CODE_CUTSCENES` (129 cenas, por id) e `CUTSCENE_TEXTS` (todas as traduções) |
 | `src/game/story/cutscenes.ts` | registro: ids, títulos e gatilhos (missão, evento, final) |
 
 ## Level Up

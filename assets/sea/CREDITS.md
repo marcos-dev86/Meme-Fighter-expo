@@ -11,6 +11,7 @@ Todos os arquivos vieram do pacote `new-sea-assets.zip` enviado por Marcos. Só 
 
 | `fx/` | Efeitos de água: Water Effect 01 (Splash, Spike) e Water Effect 2 (Water Ball, Water Blast), mais as bolhas de `tf_atlantis/char_bubbles.png` | Convertidos de grade para tira por `tools/import_sea_fx.py`. Os Water Effect não trazem autor nem licença no pacote; as bolhas são do Time Fantasy Atlantis (mesma observação da primeira linha). **Confirme antes de publicar.** |
 | `emoji/` | 4 emojis do "Viral Emojis [assetpack] [sample]" (7, 54, 115, 194), 256 px reduzidos a 128 px sem suavizar | O próprio nome diz que é uma **amostra** (sample) de um pacote maior; sem licença no arquivo. **Confirme os termos antes de publicar.** |
-| `cutscene-src/` | Folhas de tritões/sereias (`mer_8_*`), bolhas, tiles de Atlântida, respingo e impacto d'água usadas só **offline** para renderizar as cutscenes 14–21 (`tools/cutscenes/scenes_mar.py`) | Origem: `tf_atlantis` (Time Fantasy, ver acima) e os efeitos de água acima. Os vídeos finais ficam em `assets/cutscenes/`. |
 
-NPCs aquáticos no mergulho: continuam com o marcador de personagem genérico do jogo (`CharacterMarker`). Os sprites de tritões/sereias do pacote (Time Fantasy) hoje aparecem **nas cutscenes**; usá-los como NPCs andando no mapa não foi feito.
+NPCs aquáticos no mergulho: continuam com o marcador de personagem genérico do jogo (`CharacterMarker`). Os sprites de tritões/sereias do pacote
+(Time Fantasy) não são usados: a pasta `cutscene-src/` e os vídeos das cutscenes do mar saíram do projeto quando as cenas passaram a ser feitas por
+código.

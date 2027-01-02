@@ -1,5 +1,8 @@
 # Controles simultâneos, saída de estruturas e loja mobile
 
+> **Relatório histórico** de uma correção antiga, mantido como registro. Desde então os botões ganharam ícones (`docs/EFEITOS.md`); o
+> estado atual dos testes, incluindo o `multitoque`, está em `docs/TESTES.md`. As capturas citadas não estão no repositório.
+
 Base: `main` em a672dda. Branch: `fix/mobile-controls-shop-ui`.
 
 ## Arquitetura e causas
@@ -32,5 +35,5 @@ Imagens em `artifacts/screenshots/shop/`. O estoque difere entre as capturas por
 - Página mais larga que a tela até 390 px, antes e depois.
 - O dash continua bloqueando ataque durante sua curta duração.
 
-## Integração
+## Integração (já feita; não é preciso repetir)
 `git checkout -b fix/mobile-controls-shop-ui a672dda && git am mobile-controls-shop-ui.patch`

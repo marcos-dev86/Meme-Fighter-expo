@@ -45,18 +45,18 @@ Soma de pontos (escolhas + missões secretas/de caminho concluídas); vence o ma
 O final aparece uma vez por save, depois da missão final, e fica salvo.
 
 ## Missões
-Principal: 46 missões em capítulos (revisadas na Parte 38: 9 de enchimento foram juntadas às vizinhas). Mais 21 missões de CAMINHO
-(só existem para quem fez certa escolha: 6 em `missionsStory.ts` e 15 em `missionsCaminhos.ts`, cobrindo Bento, Pipoca e Toinho, Crupiê, Capitão Ferro,
-Rei dos Cães, a inscrição da pedra e Breno) e 10 SECRETAS ("???" até descobrir). As secretas e de caminho são opcionais (não seguram a missão final)
+A campanha do Dogge tem 124 missões (inclui as do mar, do cassino e dos troncos): 87 principais, 21 de CAMINHO, 13 SECRETAS ("???" até
+descobrir) e 3 que são as duas coisas. As de caminho só existem para quem fez certa escolha (Bento, Pipoca e Toinho, Crupiê, Capitão Ferro,
+Rei dos Cães, a inscrição da pedra, Breno e outras). As secretas e de caminho são opcionais (não seguram a missão final)
 mas contam no progresso: 100% = todas as missões POSSÍVEIS no save.
-Secretas: Cliente da Madrugada (mercador, à noite), Cantiga da Chuva (cantora, na chuva), Tesouro da Igreja (baú ao lado da igreja da praça),
+Algumas secretas: Cliente da Madrugada (mercador, à noite), Cantiga da Chuva (cantora, na chuva), Tesouro da Igreja (baú ao lado da igreja da praça),
 Sem um Arranhão (vencer um chefe sem tomar golpe; dá o chapéu exclusivo Coroa), Mais Alto na Torre (andar 25), Reunião de Família (as 5 primas),
 Sete da Sorte (777 no caça-níquel), A Luz do Breno, O Respeito do Sigma, O Duelo Amistoso (as três dependem de escolhas).
 
 ## Os outros personagens (modo história de cada um)
-O mundo é o mesmo, mas cada um dos 16 lutadores jogáveis deve ter a sua história: três atos e um final com escolha, num mundo
+O mundo é o mesmo, mas cada um dos outros 13 lutadores jogáveis tem a sua história: três atos e um final com escolha, num mundo
 próprio por save e por personagem. Referência: `meme-fighter-historias.zip` (lore do mundo e um arquivo por personagem) e
-`docs/CAMPANHAS.md` (como implementar). Estado: o Dogge e mais 16 campanhas estão no jogo (`story/campaigns/`). Desbloquear personagens é um sistema só (`rosterState`): liberar na história, comprar com diamantes; vale no Versus e na história.
+`docs/CAMPANHAS.md` (como implementar). Estado: o Dogge e mais 13 campanhas estão no jogo (`story/campaigns/`); os 3 dragões não têm campanha. Desbloquear personagens é um sistema só (`rosterState`): liberar na história, comprar com diamantes; vale no Versus e na história.
 
 Mudanças de narrativa que valem para todos:
 - O NPC `rival` da praça é o Gadigago na campanha do Dogge e do Orc, e o **Dogge** na campanha do Gadigago.
@@ -64,4 +64,8 @@ Mudanças de narrativa que valem para todos:
 - As conversas dos NPCs mudam conforme o personagem da campanha e o ponto da história; as falas chamam o jogador pelo apelido
   (`{player}`), nunca pelo nome do personagem.
 - Os finais das outras campanhas são cenas por código (uma por opção da escolha final), sem o sistema de pontos U/G/P do Dogge.
-- Cada personagem terá a sua árvore de habilidades.
+- Cada personagem tem a sua árvore de habilidades.
+
+## Jogando em grupo
+No mundo de outro jogador, o mapa, os inimigos e o relógio são do host, mas a história é de cada um: o visitante conversa com os NPCs e faz as
+próprias missões, e o progresso fica no save dele. Detalhes em `docs/TESTE_ONLINE.md`.

@@ -27,12 +27,14 @@ Os de número 3 e 4 (sombra e árvore) vieram com só 508 px e proporção 3:2: 
 | Estilo | Telas (cenário) |
 | --- | --- |
 | RAIL (conteúdo compacto à esquerda, arte à direita) | Início (sunset), Jogar (battle), Opções (ice), Créditos (forest), Status (cave), Progresso (sea) |
-| DIM (conteúdo na tela toda, arte escurecida) | Versus (duel), Mundos (tree), Missões (city), Habilidades (lava), Torre (trio), Cassino (casino), Inventário (shadow), Perfil (trio), Tutorial (battle), Controles (ice) |
+| DIM (conteúdo na tela toda, arte escurecida) | Versus e Classificação (duel), Mundos e Amigos (tree), Missões (city), Habilidades (lava), Torre (trio), Cassino (casino), Inventário (shadow), Perfil (trio), Tutorial (battle), Controles (ice) |
+
+Status usa o estilo RAIL no painel principal e DIM nas subpáginas.
 
 `ArtBackdrop` recebe `scene` e `rail` ou `dim`. No RAIL o conteúdo fica na área livre à esquerda (`paddingRight: 48%`, espaço
 para o VOLTAR embaixo); no DIM uma camada escura cobre a arte inteira. Sem `scene`, vale o fundo animado antigo (brasas).
 As Opções têm um painel escuro rolável nas páginas de ajustes (Sons, Jogo, Controles, Idioma, Cutscenes).
-O botão e a tela de Sair não existem mais.
+O menu não tem mais botão de Sair. Os arquivos da tela (`exit-confirm`, cenário `sunset`) continuam no projeto, sem botão que leve até eles.
 
 ## Partículas
 `SceneParticles.tsx`: procedurais (lava solta brasas, gelo neva, mar solta bolhas, cassino brilha...), só `transform` e `opacity`,
